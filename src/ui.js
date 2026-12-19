@@ -136,10 +136,11 @@ export function pct(v) { return Math.max(0, Math.min(100, v)); }
 
 export function meterHTML({ key, label, value, color, icon: ic, showValue = true }) {
   const low = value < 25;
-  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}">
+  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}" title="${esc(label)}: ${Math.round(value)}">
     <div class="meter__icon">${icon(ic || 'paw')}</div>
-    <div class="meter__track"><div class="meter__fill" style="width:${pct(value)}%;background:${color}"></div></div>
+    <div class="meter__label">${esc(label)}</div>
     ${showValue ? `<div class="meter__val">${Math.round(value)}</div>` : ''}
+    <div class="meter__track"><div class="meter__fill" style="width:${pct(value)}%;background:${color}"></div></div>
   </div>`;
 }
 

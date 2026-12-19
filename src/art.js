@@ -1,19 +1,24 @@
 /* Habitat Pets — parametric pet art.
-   Every pet is drawn from its breed, coat, markings, stage and mood,
-   so a Labrador and a Corgi are genuinely different pictures, and the
-   same pet at newborn / young / adult reads as the same animal grown up.
-   Pure SVG, no image assets. */
+   Every pet is drawn from its breed, individual coat drift, markings, stage
+   and mood, so a Labrador and a Corgi are genuinely different pictures and
+   the same pet at newborn / young / adult reads as the same animal grown up.
+   Pure SVG, no image assets.
+
+   Construction: a head group (ears, skull, markings, muzzle, eyes) placed on
+   a seated body. The head group is shared with the avatar renderer so a pet's
+   face is identical in the list and in the room. */
 
 let UID = 0;
 const nid = () => `hp${++UID}`;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
-/* shade / tint helpers on hex */
+/* ---------------------------------------------------------------- colour */
+
 function hexToRgb(h) {
-  const s = h.replace('#', '');
+  const s = String(h || '#000000').replace('#', '');
   const v = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
-  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+  return [parseInt(v.slice(0, 2), 16) || 0, parseInt(v.slice(2, 4), 16) || 0, parseInt(v.slice(4, 6), 16) || 0];
 }
 function rgbToHex(r, g, b) {
   const f = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
@@ -24,477 +29,524 @@ export function mix(a, b, t) {
   const [r2, g2, b2] = hexToRgb(b);
   return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
 }
-export function lighten(c, t) { return mix(c, '#ffffff', t); }
-export function darken(c, t) { return mix(c, '#241a12', t); }
+export function lighten(c, t = 0.2) { return mix(c, '#ffffff', t); }
+export function darken(c, t = 0.2) { return mix(c, '#241a12', t); }
 
-/* ---------------------------------------------------------------- geometry */
+/* ---------------------------------------------------------------- stage */
 
-const GEO = {
-  ground: 180,
-  cx: 100,
-  headY: 84,
-  headR: 41,
-  bodyY: 143,
-  bodyRX: 38,
-  bodyRY: 33,
-};
-
-function stageScale(stageId) {
-  if (stageId === 'newborn') return { s: 0.78, head: 1.2, body: 0.9 };
-  if (stageId === 'young') return { s: 0.9, head: 1.09, body: 0.96 };
-  return { s: 1, head: 1, body: 1 };
+function stageShape(stageId) {
+  if (stageId === 'newborn') return { s: 0.76, head: 1.24, body: 0.92, ear: 0.92 };
+  if (stageId === 'young') return { s: 0.89, head: 1.1, body: 0.97, ear: 1 };
+  return { s: 1, head: 1, body: 1, ear: 1 };
 }
 
-/* ---------------------------------------------------------------- pieces */
+/* ---------------------------------------------------------------- face bits */
 
-function eye(cx, cy, r, eyeColor, opts = {}) {
-  const { style = 'open', kindStyle = 'round' } = opts;
-  const iris = eyeColor || '#3d2c1d';
+function eyeShape(cx, cy, r, iris, opts = {}) {
+  const { style = 'open', kind = 'dog' } = opts;
+  const dark = '#2a2018';
+
   if (style === 'closed' || style === 'sleepy') {
     const d = style === 'sleepy'
-      ? `M ${cx - r} ${cy} Q ${cx} ${cy + r * 0.5} ${cx + r} ${cy}`
-      : `M ${cx - r} ${cy} Q ${cx} ${cy + r * 0.62} ${cx + r} ${cy}`;
-    return `<path d="${d}" stroke="#2c221a" stroke-width="${r * 0.42}" stroke-linecap="round" fill="none"/>`;
+      ? `M ${cx - r} ${cy} Q ${cx} ${cy + r * 0.55} ${cx + r} ${cy}`
+      : `M ${cx - r} ${cy - r * 0.1} Q ${cx} ${cy + r * 0.7} ${cx + r} ${cy - r * 0.1}`;
+    return `<path d="${d}" stroke="${dark}" stroke-width="${r * 0.4}" stroke-linecap="round" fill="none" opacity="0.85"/>`;
   }
   if (style === 'happy') {
-    return `<path d="M ${cx - r} ${cy + r * 0.3} Q ${cx} ${cy - r * 0.85} ${cx + r} ${cy + r * 0.3}" stroke="#2c221a" stroke-width="${r * 0.44}" stroke-linecap="round" fill="none"/>`;
+    return `<path d="M ${cx - r} ${cy + r * 0.35} Q ${cx} ${cy - r * 0.95} ${cx + r} ${cy + r * 0.35}"
+      stroke="${dark}" stroke-width="${r * 0.46}" stroke-linecap="round" fill="none"/>`;
   }
   if (style === 'sad') {
     return `
-      <ellipse cx="${cx}" cy="${cy + r * 0.1}" rx="${r * 0.92}" ry="${r * 0.78}" fill="#fdf7ec"/>
-      <ellipse cx="${cx}" cy="${cy + r * 0.16}" rx="${r * 0.68}" ry="${r * 0.62}" fill="${iris}"/>
-      <ellipse cx="${cx - r * 0.24}" cy="${cy - r * 0.1}" rx="${r * 0.2}" ry="${r * 0.18}" fill="#fff" opacity="0.9"/>
-      <path d="M ${cx - r * 0.95} ${cy - r * 0.5} Q ${cx} ${cy - r * 1.15} ${cx + r * 0.95} ${cy - r * 0.42}" stroke="#2c221a" stroke-width="${r * 0.3}" stroke-linecap="round" fill="none"/>`;
+      <ellipse cx="${cx}" cy="${cy + r * 0.12}" rx="${r * 0.95}" ry="${r * 0.8}" fill="#fdf7ec"/>
+      <ellipse cx="${cx}" cy="${cy + r * 0.2}" rx="${r * 0.66}" ry="${r * 0.6}" fill="${iris}"/>
+      <ellipse cx="${cx - r * 0.25}" cy="${cy - r * 0.08}" rx="${r * 0.2}" ry="${r * 0.16}" fill="#fff" opacity="0.9"/>
+      <path d="M ${cx - r} ${cy - r * 0.55} Q ${cx} ${cy - r * 1.2} ${cx + r} ${cy - r * 0.5}"
+        stroke="${dark}" stroke-width="${r * 0.3}" stroke-linecap="round" fill="none" opacity="0.7"/>`;
   }
-  const glint = kindStyle === 'cat'
-    ? `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.42}" ry="${r * 0.62}" fill="#2c221a"/><ellipse cx="${cx - r * 0.16}" cy="${cy - r * 0.22}" rx="${r * 0.17}" ry="${r * 0.2}" fill="#fff"/>`
-    : `<circle cx="${cx}" cy="${cy}" r="${r * 0.52}" fill="#2c221a"/><circle cx="${cx - r * 0.18}" cy="${cy - r * 0.22}" r="${r * 0.2}" fill="#fff"/>`;
+  // open: a clean cartoon eye with a catchlight
+  const tall = kind === 'cat' ? 0.82 : 1;
   return `
     <g class="blink" style="transform-origin:${cx}px ${cy}px">
-      <ellipse cx="${cx}" cy="${cy}" rx="${r * 0.92}" ry="${r * 0.95}" fill="#fdf7ec"/>
-      <ellipse cx="${cx}" cy="${cy}" rx="${r * 0.86}" ry="${r * 0.89}" fill="${iris}" opacity="0.92"/>
-      ${glint}
+      <ellipse cx="${cx}" cy="${cy}" rx="${r * 0.92}" ry="${r * 0.98 * tall}" fill="#fdf7ec"/>
+      <ellipse cx="${cx}" cy="${cy}" rx="${r * 0.8}" ry="${r * 0.88 * tall}" fill="${iris}"/>
+      <ellipse cx="${cx}" cy="${cy + r * 0.06}" rx="${r * 0.46}" ry="${r * 0.6 * tall}" fill="${dark}"/>
+      <ellipse cx="${cx - r * 0.3}" cy="${cy - r * 0.32}" rx="${r * 0.24}" ry="${r * 0.26}" fill="#fff" opacity="0.95"/>
+      <ellipse cx="${cx + r * 0.26}" cy="${cy + r * 0.3}" rx="${r * 0.12}" ry="${r * 0.13}" fill="#fff" opacity="0.5"/>
     </g>`;
 }
 
-function nose(cx, cy, w, color) {
-  return `<path d="M ${cx - w} ${cy} Q ${cx} ${cy - w * 0.62} ${cx + w} ${cy} Q ${cx} ${cy + w * 0.86} ${cx - w} ${cy} Z" fill="${color}"/>
-    <ellipse cx="${cx - w * 0.22}" cy="${cy - w * 0.08}" rx="${w * 0.2}" ry="${w * 0.13}" fill="#fff" opacity="0.28"/>`;
+function noseShape(cx, cy, w, colour) {
+  return `<path d="M ${cx - w} ${cy - w * 0.15}
+      Q ${cx - w * 0.9} ${cy - w * 0.95} ${cx} ${cy - w * 0.95}
+      Q ${cx + w * 0.9} ${cy - w * 0.95} ${cx + w} ${cy - w * 0.15}
+      Q ${cx + w * 0.7} ${cy + w * 0.8} ${cx} ${cy + w * 0.92}
+      Q ${cx - w * 0.7} ${cy + w * 0.8} ${cx - w} ${cy - w * 0.15} Z" fill="${colour}"/>
+    <ellipse cx="${cx - w * 0.26}" cy="${cy - w * 0.42}" rx="${w * 0.26}" ry="${w * 0.17}" fill="#fff" opacity="0.3"/>`;
 }
 
-function mouth(cx, cy, w, style) {
-  const stroke = `stroke="#4a3527" stroke-width="2.1" stroke-linecap="round" fill="none"`;
+function mouthShape(cx, cy, w, style, dark) {
+  const s = `stroke="${dark}" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.85"`;
   if (style === 'open') {
-    return `<path d="M ${cx - w} ${cy - 1} Q ${cx - w * 0.5} ${cy + w * 0.75} ${cx} ${cy} Q ${cx + w * 0.5} ${cy + w * 0.75} ${cx + w} ${cy - 1}" ${stroke}/>
-      <path d="M ${cx - w * 0.55} ${cy + w * 0.52} Q ${cx} ${cy + w * 1.25} ${cx + w * 0.55} ${cy + w * 0.52} Q ${cx} ${cy + w * 0.2} ${cx - w * 0.55} ${cy + w * 0.52} Z" fill="#a8545a"/>
-      <path d="M ${cx - w * 0.32} ${cy + w * 0.74} Q ${cx} ${cy + w * 1.16} ${cx + w * 0.32} ${cy + w * 0.74} Q ${cx} ${cy + w * 0.6} ${cx - w * 0.32} ${cy + w * 0.74} Z" fill="#d98a92"/>`;
+    return `<path d="M ${cx} ${cy} L ${cx} ${cy + w * 0.24}" ${s}/>
+      <path d="M ${cx - w * 0.62} ${cy + w * 0.2} Q ${cx} ${cy + w * 0.92} ${cx + w * 0.62} ${cy + w * 0.2}" ${s}/>
+      <path d="M ${cx - w * 0.4} ${cy + w * 0.52} Q ${cx} ${cy + w * 1.16} ${cx + w * 0.4} ${cy + w * 0.52} Q ${cx} ${cy + w * 0.34} ${cx - w * 0.4} ${cy + w * 0.52} Z" fill="#a9505a" opacity="0.9"/>`;
   }
   if (style === 'tongue') {
-    return `<path d="M ${cx - w} ${cy} Q ${cx} ${cy + w * 0.55} ${cx + w} ${cy}" ${stroke}/>
-      <path d="M ${cx - w * 0.3} ${cy + w * 0.28} q ${w * 0.3} ${w * 0.7} ${w * 0.6} 0 q -${w * 0.3} ${w * 0.3} -${w * 0.6} 0 Z" fill="#d9808c"/>`;
+    return `<path d="M ${cx} ${cy} L ${cx} ${cy + w * 0.2}" ${s}/>
+      <path d="M ${cx - w * 0.6} ${cy + w * 0.16} Q ${cx} ${cy + w * 0.8} ${cx + w * 0.6} ${cy + w * 0.16}" ${s}/>
+      <path d="M ${cx - w * 0.28} ${cy + w * 0.44} q ${w * 0.28} ${w * 0.5} ${w * 0.56} 0 q -${w * 0.28} ${w * 0.2} -${w * 0.56} 0 Z" fill="#d9808c"/>`;
   }
   if (style === 'frown') {
-    return `<path d="M ${cx - w} ${cy + w * 0.35} Q ${cx} ${cy - w * 0.35} ${cx + w} ${cy + w * 0.35}" ${stroke}/>`;
+    return `<path d="M ${cx - w * 0.55} ${cy + w * 0.42} Q ${cx} ${cy - w * 0.15} ${cx + w * 0.55} ${cy + w * 0.42}" ${s}/>`;
   }
-  if (style === 'smile') {
-    return `<path d="M ${cx - w} ${cy - 1} Q ${cx} ${cy + w * 0.8} ${cx + w} ${cy - 1}" ${stroke}/>`;
+  if (style === 'neutral') {
+    return `<path d="M ${cx - w * 0.4} ${cy + w * 0.1} L ${cx + w * 0.4} ${cy + w * 0.1}" ${s}/>`;
   }
-  return `<path d="M ${cx - w * 0.7} ${cy} L ${cx + w * 0.7} ${cy}" ${stroke}/>`;
-}
-
-function whiskers(cx, cy, r, color) {
-  const s = `stroke="${color}" stroke-width="1.3" stroke-linecap="round" fill="none" opacity="0.62"`;
-  return `
-    <path d="M ${cx - r * 0.5} ${cy - 3} L ${cx - r * 1.75} ${cy - 8}" ${s}/>
-    <path d="M ${cx - r * 0.5} ${cy + 1} L ${cx - r * 1.85} ${cy + 1}" ${s}/>
-    <path d="M ${cx - r * 0.5} ${cy + 4} L ${cx - r * 1.7} ${cy + 9}" ${s}/>
-    <path d="M ${cx + r * 0.5} ${cy - 3} L ${cx + r * 1.75} ${cy - 8}" ${s}/>
-    <path d="M ${cx + r * 0.5} ${cy + 1} L ${cx + r * 1.85} ${cy + 1}" ${s}/>
-    <path d="M ${cx + r * 0.5} ${cy + 4} L ${cx + r * 1.7} ${cy + 9}" ${s}/>`;
+  // smile: the classic w
+  return `<path d="M ${cx} ${cy} L ${cx} ${cy + w * 0.18}" ${s}/>
+    <path d="M ${cx - w * 0.5} ${cy + w * 0.14} Q ${cx - w * 0.24} ${cy + w * 0.5} ${cx} ${cy + w * 0.2}
+      Q ${cx + w * 0.24} ${cy + w * 0.5} ${cx + w * 0.5} ${cy + w * 0.14}" ${s}/>`;
 }
 
 /* ---------------------------------------------------------------- ears */
+/* Drawn in head-local space: head centre 0,0, radius 40. */
 
-function earsFor(build, coat, headR, stage) {
-  const { cx, headY } = GEO;
-  const ear = build.ear;
-  const base = coat.base, inner = mix(coat.ear || coat.base, '#e7a89c', 0.55);
-  const ex = headR * 0.78, ey = headY - headR * 0.36;
-  if (ear === 'floppy') {
-    const len = headR * 1.02;
+function earsFor(build, coat, opts = {}) {
+  const type = build.ear;
+  const base = coat.base;
+  const inner = mix(coat.ear || base, '#e09a90', 0.45);
+  const edge = darken(base, 0.16);
+  const front = opts.front === true;
+  const k = opts.scale || 1;
+
+  if ((type === 'floppy' || type === 'round') !== front) {
+    // ears that sit behind the skull
+    if (type === 'floppy' || type === 'round') return '';
+  }
+
+  if (type === 'floppy') {
+    const L = 44 * k;
     return `
-      <g class="ear-flop">
-        <path d="M ${cx - ex} ${ey} q -${headR * 0.42} ${len * 0.42} -${headR * 0.2} ${len} q ${headR * 0.44} ${headR * 0.18} ${headR * 0.56} -${len * 0.46} Z" fill="${darken(base, 0.14)}"/>
-        <path d="M ${cx - ex + 3} ${ey + 5} q -${headR * 0.26} ${len * 0.32} -${headR * 0.13} ${len * 0.72}" stroke="${mix(base, '#000', 0.18)}" stroke-width="1.6" fill="none" opacity="0.5"/>
+      <g class="ear-flop" style="transform-origin:-30px -20px">
+        <path d="M -30 -20 C -46 -12 -50 12 -42 ${-20 + L}
+          C -36 ${-16 + L} -26 ${-14 + L} -24 ${-20 + 34}
+          C -24 4 -22 -12 -30 -20 Z" fill="${base}" stroke="${edge}" stroke-width="1.4"/>
+        <path d="M -31 -12 C -40 -5 -43 10 -38 ${L * 0.62}"
+          stroke="${mix(base, '#000000', 0.16)}" stroke-width="1.6" fill="none" opacity="0.55"/>
       </g>
-      <g class="ear-flop">
-        <path d="M ${cx + ex} ${ey} q ${headR * 0.42} ${len * 0.42} ${headR * 0.2} ${len} q -${headR * 0.44} ${headR * 0.18} -${headR * 0.56} -${len * 0.46} Z" fill="${darken(base, 0.14)}"/>
-        <path d="M ${cx + ex - 3} ${ey + 5} q ${headR * 0.26} ${len * 0.32} ${headR * 0.13} ${len * 0.72}" stroke="${mix(base, '#000', 0.18)}" stroke-width="1.6" fill="none" opacity="0.5"/>
+      <g class="ear-flop" style="transform-origin:30px -20px">
+        <path d="M 30 -20 C 46 -12 50 12 42 ${-20 + L}
+          C 36 ${-16 + L} 26 ${-14 + L} 24 ${-20 + 34}
+          C 24 4 22 -12 30 -20 Z" fill="${base}" stroke="${edge}" stroke-width="1.4"/>
+        <path d="M 31 -12 C 40 -5 43 10 38 ${L * 0.62}"
+          stroke="${mix(base, '#000000', 0.16)}" stroke-width="1.6" fill="none" opacity="0.55"/>
       </g>`;
   }
-  if (ear === 'pointy') {
-    const h = headR * 0.86, w = headR * 0.44;
+
+  if (type === 'round') {
+    // monkeys: big round ears out to the sides
     return `
-      <path d="M ${cx - ex * 1.02} ${ey + 6} L ${cx - headR * 0.6} ${ey - h} L ${cx - headR * 0.1} ${ey - headR * 0.16} Z" fill="${base}"/>
-      <path d="M ${cx + ex * 1.02} ${ey + 6} L ${cx + headR * 0.6} ${ey - h} L ${cx + headR * 0.1} ${ey - headR * 0.16} Z" fill="${base}"/>
-      <path d="M ${cx - ex * 0.94} ${ey + 2} L ${cx - headR * 0.58} ${ey - h * 0.74} L ${cx - headR * 0.26} ${ey - headR * 0.12} Z" fill="${inner}" opacity="0.85"/>
-      <path d="M ${cx + ex * 0.94} ${ey + 2} L ${cx + headR * 0.58} ${ey - h * 0.74} L ${cx + headR * 0.26} ${ey - headR * 0.12} Z" fill="${inner}" opacity="0.85"/>`;
+      <circle cx="-34" cy="2" r="${14 * k}" fill="${darken(base, 0.06)}" stroke="${edge}" stroke-width="1.2"/>
+      <circle cx="34" cy="2" r="${14 * k}" fill="${darken(base, 0.06)}" stroke="${edge}" stroke-width="1.2"/>
+      <circle cx="-34" cy="2" r="${8 * k}" fill="${inner}" opacity="0.75"/>
+      <circle cx="34" cy="2" r="${8 * k}" fill="${inner}" opacity="0.75"/>`;
   }
-  if (ear === 'tufted') {
-    const h = headR * 0.8;
+
+  if (type === 'fold') {
     return `
-      <path d="M ${cx - ex * 1.04} ${ey + 6} L ${cx - headR * 0.68} ${ey - h} L ${cx - headR * 0.06} ${ey - headR * 0.16} Z" fill="${base}"/>
-      <path d="M ${cx + ex * 1.04} ${ey + 6} L ${cx + headR * 0.68} ${ey - h} L ${cx + headR * 0.06} ${ey - headR * 0.16} Z" fill="${base}"/>
-      <path d="M ${cx - ex * 0.95} ${ey + 2} L ${cx - headR * 0.64} ${ey - h * 0.76} L ${cx - headR * 0.24} ${ey - headR * 0.13} Z" fill="${inner}" opacity="0.8"/>
-      <path d="M ${cx + ex * 0.95} ${ey + 2} L ${cx + headR * 0.64} ${ey - h * 0.76} L ${cx + headR * 0.24} ${ey - headR * 0.13} Z" fill="${inner}" opacity="0.8"/>
-      <path d="M ${cx - headR * 0.68} ${ey - h} l -3 -6 M ${cx - headR * 0.62} ${ey - h + 3} l -5 -3" stroke="${lighten(base, 0.5)}" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M ${cx + headR * 0.68} ${ey - h} l 3 -6 M ${cx + headR * 0.62} ${ey - h + 3} l 5 -3" stroke="${lighten(base, 0.5)}" stroke-width="1.6" stroke-linecap="round"/>`;
+      <path d="M -36 -18 q -10 -10 -2 -14 q 10 -4 14 8 q 2 8 -6 10 Z" fill="${base}" stroke="${edge}" stroke-width="1.3"/>
+      <path d="M 36 -18 q 10 -10 2 -14 q -10 -4 -14 8 q -2 8 6 10 Z" fill="${base}" stroke="${edge}" stroke-width="1.3"/>`;
   }
-  if (ear === 'fold') {
-    const w = headR * 0.4;
+
+  if (type === 'tufted') {
+    const h = 34 * k;
     return `
-      <path d="M ${cx - ex} ${ey + 2} q -${w * 0.5} -${w * 1.3} ${w * 0.9} -${w * 0.5} q ${w * 0.2} ${w * 0.5} -${w * 0.2} ${w * 0.62} Z" fill="${base}"/>
-      <path d="M ${cx + ex} ${ey + 2} q ${w * 0.5} -${w * 1.3} -${w * 0.9} -${w * 0.5} q -${w * 0.2} ${w * 0.5} ${w * 0.2} ${w * 0.62} Z" fill="${base}"/>
-      <path d="M ${cx - ex + 3} ${ey + 1} q -${w * 0.3} -${w * 0.8} ${w * 0.5} -${w * 0.34}" stroke="${mix(base,'#000',0.2)}" stroke-width="1.4" fill="none" opacity="0.55"/>
-      <path d="M ${cx + ex - 3} ${ey + 1} q ${w * 0.3} -${w * 0.8} -${w * 0.5} -${w * 0.34}" stroke="${mix(base,'#000',0.2)}" stroke-width="1.4" fill="none" opacity="0.55"/>`;
+      <path d="M -31 -24 L -22 ${-24 - h} L -6 -20 Z" fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M 31 -24 L 22 ${-24 - h} L 6 -20 Z" fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M -25 -22 L -20 ${-22 - h * 0.66} L -12 -21 Z" fill="${inner}" opacity="0.7"/>
+      <path d="M 25 -22 L 20 ${-22 - h * 0.66} L 12 -21 Z" fill="${inner}" opacity="0.7"/>
+      <path d="M -22 ${-24 - h} l -3 -5 M -25 ${-22 - h * 0.8} l -5 -3" stroke="${lighten(base, 0.55)}" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>
+      <path d="M 22 ${-24 - h} l 3 -5 M 25 ${-22 - h * 0.8} l 5 -3" stroke="${lighten(base, 0.55)}" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>`;
   }
-  // round (monkeys)
-  const r = headR * 0.42;
+
+  // pointy / perky: upright triangles, rounded at the base
+  const h = 36 * k;
   return `
-    <circle cx="${cx - ex * 0.94}" cy="${ey + 4}" r="${r}" fill="${darken(base, 0.08)}"/>
-    <circle cx="${cx + ex * 0.94}" cy="${ey + 4}" r="${r}" fill="${darken(base, 0.08)}"/>
-    <circle cx="${cx - ex * 0.94}" cy="${ey + 4}" r="${r * 0.58}" fill="${inner}" opacity="0.8"/>
-    <circle cx="${cx + ex * 0.94}" cy="${ey + 4}" r="${r * 0.58}" fill="${inner}" opacity="0.8"/>`;
-}
-
-/* ---------------------------------------------------------------- tail */
-
-function tailFor(build, coat, dark) {
-  const { cx, ground } = GEO;
-  const t = build.tail;
-  const col = build.tailTone || darken(coat.base, 0.1);
-  if (t === 'wag') {
-    return `<g class="tail-wag"><path d="M ${cx + 26} ${ground - 44} q 26 4 30 -20 q 3 -18 -12 -20 q -12 -2 -12 12"
-      stroke="${col}" stroke-width="14" stroke-linecap="round" fill="none"/></g>`;
-  }
-  if (t === 'feather' || t === 'fluff') {
-    return `<g class="tail-wag"><path d="M ${cx + 24} ${ground - 40} q 30 2 32 -26 q 1 -18 -10 -22"
-      stroke="${col}" stroke-width="20" stroke-linecap="round" fill="none"/>
-      <path d="M ${cx + 24} ${ground - 40} q 30 2 32 -26 q 1 -18 -10 -22"
-      stroke="${lighten(col, 0.22)}" stroke-width="9" stroke-linecap="round" fill="none" opacity="0.7"/></g>`;
-  }
-  if (t === 'whip') {
-    return `<g class="tail-wag"><path d="M ${cx + 24} ${ground - 38} q 28 8 30 -16 q 1 -14 -8 -16"
-      stroke="${col}" stroke-width="10" stroke-linecap="round" fill="none"/>
-      <circle cx="${cx + 46}" cy="${ground - 70}" r="5" fill="${col}"/></g>`;
-  }
-  if (t === 'ring') {
-    return `<g class="tail-wag"><path d="M ${cx + 22} ${ground - 40} q 34 6 34 -22 q 0 -20 -18 -22 q -16 -2 -14 14 q 2 12 14 10"
-      stroke="${col}" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.96"/></g>`;
-  }
-  // curl
-  return `<g class="tail-wag"><path d="M ${cx + 26} ${ground - 44} q 22 0 24 -18 q 2 -14 -10 -14 q -10 0 -9 9"
-    stroke="${col}" stroke-width="12" stroke-linecap="round" fill="none"/></g>`;
+    <path d="M -33 -18 C -34 -34 -28 ${-18 - h} -20 ${-20 - h * 0.86}
+      C -12 ${-22 - h * 0.5} -8 -26 -6 -20 C -10 -8 -20 -4 -30 -8 Z"
+      fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M 33 -18 C 34 -34 28 ${-18 - h} 20 ${-20 - h * 0.86}
+      C 12 ${-22 - h * 0.5} 8 -26 6 -20 C 10 -8 20 -4 30 -8 Z"
+      fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M -27 -20 C -27 -30 -24 ${-14 - h * 0.78} -19 ${-16 - h * 0.7}
+      C -15 ${-18 - h * 0.4} -13 -22 -12 -19 C -15 -10 -21 -8 -26 -11 Z"
+      fill="${inner}" opacity="0.72"/>
+    <path d="M 27 -20 C 27 -30 24 ${-14 - h * 0.78} 19 ${-16 - h * 0.7}
+      C 15 ${-18 - h * 0.4} 13 -22 12 -19 C 15 -10 21 -8 26 -11 Z"
+      fill="${inner}" opacity="0.72"/>`;
 }
 
 /* ---------------------------------------------------------------- markings */
 
-function bodyMarkings(marks, coat, clipId, SID) {
-  const { cx, bodyY, bodyRX, bodyRY, ground } = GEO;
-  const dark = coat.mark || darken(coat.base, 0.34);
-  const light = '#fffaf1';
-  const inner = (extra) => `<g clip-path="url(#${clipId})">${extra}</g>`;
-  switch (marks) {
-    case 'spots': {
-      const dots = [
-        [-22, -6, 6], [-4, -18, 4.5], [16, -2, 5.5], [28, 10, 4], [-30, 14, 4], [4, 12, 6.5], [22, 24, 3.6], [-14, 26, 3.4],
-      ];
-      return inner(dots.map(([dx, dy, r]) => `<circle cx="${cx + dx}" cy="${bodyY + dy}" r="${r}" fill="${dark}" opacity="0.9"/>`).join(''));
-    }
-    case 'stripes': {
-      let s = '';
-      for (let i = 0; i < 5; i++) {
-        const y = bodyY - bodyRY + 8 + i * 12;
-        s += `<path d="M ${cx - bodyRX} ${y} q ${bodyRX} ${-7 + (i % 2) * 5} ${bodyRX * 2} 2" stroke="${dark}" stroke-width="5.5" fill="none" opacity="0.72"/>`;
-      }
-      return inner(s);
-    }
-    case 'saddle':
-      return inner(`<path d="M ${cx - bodyRX} ${bodyY - 6} q ${bodyRX} -30 ${bodyRX * 2} 0 q -${bodyRX * 0.3} 22 -${bodyRX * 2} 0 Z" fill="${dark}" opacity="0.85"/>`);
-    case 'patch': {
-      const pid = nid();
-      return inner(`<path d="M ${cx - bodyRX} ${bodyY - bodyRY + 4} q ${bodyRX * 0.9} 6 ${bodyRX * 0.6} ${bodyRY} q -${bodyRX * 0.7} -6 -${bodyRX * 0.9} -${bodyRY} Z" fill="${dark}" opacity="0.9"/>`);
-    }
-    case 'socks':
-      return inner(`<path d="M ${cx - bodyRX} ${ground - 18} h ${bodyRX * 2} v 22 h -${bodyRX * 2} Z" fill="${light}" opacity="0.9"/>`);
-    case 'cape':
-      return inner(`<path d="M ${cx - bodyRX} 0 H ${cx + bodyRX} V ${ground} H ${cx - bodyRX} Z" fill="${dark}" opacity="0.9"/>
-        <path d="M ${cx - 16} 0 h 32 v 40 q -16 12 -32 0 Z" fill="${light}" opacity="0.95"/>`);
-    case 'points':
-      return inner(`<path d="M ${cx - bodyRX} 0 H ${cx + bodyRX} V ${ground} H ${cx - bodyRX} Z" fill="${coat.base}" opacity="0"/>
-        <ellipse cx="${cx}" cy="${ground - 6}" rx="${bodyRX * 0.7}" ry="10" fill="${dark}" opacity="0.35"/>`);
-    case 'freckles': {
-      let s = '';
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        s += `<circle cx="${cx + Math.cos(a) * bodyRX * 0.6}" cy="${bodyY + Math.sin(a) * bodyRY * 0.5}" r="2.1" fill="${darken(coat.base, 0.2)}" opacity="0.6"/>`;
-      }
-      return inner(s);
-    }
-    default:
-      return inner(`<ellipse cx="${cx - bodyRX * 0.34}" cy="${bodyY - bodyRY * 0.34}" rx="${bodyRX * 0.5}" ry="${bodyRY * 0.4}" fill="#fff" opacity="0.1"/>`);
-  }
+function clipGroup(id, inner) {
+  return `<g clip-path="url(#${id})">${inner}</g>`;
 }
 
 function headMarkings(marks, coat, clipId) {
-  const { cx, headY, headR } = GEO;
-  const dark = coat.mark || darken(coat.base, 0.34);
+  const dark = coat.mark || darken(coat.base, 0.3);
   const light = '#fffaf1';
-  const inner = (x) => `<g clip-path="url(#${clipId})">${x}</g>`;
   switch (marks) {
     case 'blaze':
-      return inner(`<path d="M ${cx - 8} ${headY - headR * 0.95} q 8 -6 16 0 q 5 ${headR * 0.55} 0 ${headR * 0.9} q -8 6 -16 0 q -5 -${headR * 0.4} 0 -${headR * 0.9} Z" fill="${light}" opacity="0.95"/>`);
+      return clipGroup(clipId, `
+        <path d="M -9 -40 Q 0 -46 9 -40 L 13 6 Q 0 18 -13 6 Z" fill="${light}" opacity="0.96"/>
+        <path d="M -6 -38 L 6 -38 L 8 4 Q 0 10 -8 4 Z" fill="#ffffff" opacity="0.5"/>`);
     case 'patch':
-      return inner(`<path d="M ${cx - headR} ${headY - headR * 0.4} q ${headR * 0.5} -${headR * 0.7} ${headR * 0.98} -${headR * 0.12} q -${headR * 0.2} ${headR * 0.5} -${headR * 0.72} ${headR * 0.42} Z" fill="${dark}" opacity="0.92"/>`);
+      return clipGroup(clipId, `
+        <path d="M -42 -14 C -40 -36 -22 -44 -6 -40 C -2 -28 2 -16 -4 -6
+          C -16 -2 -32 -2 -42 -14 Z" fill="${dark}" opacity="0.92"/>`);
     case 'mask':
-      return inner(`<path d="M ${cx - headR * 0.85} ${headY - headR * 0.1} q ${headR * 0.85} -${headR * 0.66} ${headR * 1.7} 0 q -${headR * 0.12} ${headR * 0.62} -${headR * 0.85} ${headR * 0.5} q -${headR * 0.73} ${headR * 0.12} -${headR * 0.85} -${headR * 0.5} Z" fill="${dark}" opacity="0.88"/>`);
+      return clipGroup(clipId, `
+        <path d="M -40 -4 C -36 -30 -16 -40 0 -40 C 16 -40 36 -30 40 -4
+          C 30 12 12 16 0 16 C -12 16 -30 12 -40 -4 Z" fill="${dark}" opacity="0.9"/>`);
     case 'stripes':
-      return inner(`<path d="M ${cx - 6} ${headY - headR} h 12 v ${headR * 1.5} h -12 Z" fill="${dark}" opacity="0.5"/>
-        <path d="M ${cx - headR * 0.9} ${headY - headR * 0.2} q ${headR * 0.3} -6 ${headR * 0.5} 0" stroke="${dark}" stroke-width="4" fill="none" opacity="0.6"/>
-        <path d="M ${cx + headR * 0.9} ${headY - headR * 0.2} q -${headR * 0.3} -6 -${headR * 0.5} 0" stroke="${dark}" stroke-width="4" fill="none" opacity="0.6"/>`);
+      return clipGroup(clipId, `
+        <path d="M -7 -42 h 14 v 26 h -14 Z" fill="${dark}" opacity="0.55"/>
+        <path d="M -40 -16 q 8 -7 16 -2 M 40 -16 q -8 -7 -16 -2" stroke="${dark}" stroke-width="5" fill="none" opacity="0.55" stroke-linecap="round"/>
+        <path d="M -38 4 q 8 -5 14 0 M 38 4 q -8 -5 -14 0" stroke="${dark}" stroke-width="4.5" fill="none" opacity="0.5" stroke-linecap="round"/>`);
     case 'points':
-      return inner(`<ellipse cx="${cx}" cy="${headY + headR * 0.38}" rx="${headR * 0.56}" ry="${headR * 0.42}" fill="${dark}" opacity="0.72"/>`);
+      return clipGroup(clipId, `
+        <ellipse cx="0" cy="14" rx="22" ry="18" fill="${dark}" opacity="0.8"/>
+        <path d="M -40 -20 C -30 -38 -8 -44 0 -44 C 8 -44 30 -38 40 -20
+          C 26 -28 10 -30 0 -30 C -10 -30 -26 -28 -40 -20 Z" fill="${dark}" opacity="0.7"/>`);
     case 'spots': {
       let s = '';
-      const spots = [[-0.5, -0.42, 5], [0.34, -0.5, 4], [0.62, 0.06, 4.6], [-0.66, 0.12, 3.6], [-0.2, -0.66, 3.4], [0.12, 0.5, 3.2]];
-      spots.forEach(([dx, dy, r]) => { s += `<circle cx="${cx + dx * headR}" cy="${headY + dy * headR}" r="${r}" fill="${dark}" opacity="0.9"/>`; });
-      return inner(s);
+      const spots = [[-22, -16, 5], [16, -26, 4], [26, 4, 4.6], [-28, 6, 3.6], [-8, -30, 3.4], [6, 20, 3.2]];
+      spots.forEach(([dx, dy, r]) => { s += `<circle cx="${dx}" cy="${dy}" r="${r}" fill="${dark}" opacity="0.9"/>`; });
+      return clipGroup(clipId, s);
     }
     case 'cap':
-      return inner(`<path d="M ${cx - headR} ${headY - headR * 0.3} q ${headR} -${headR * 0.9} ${headR * 2} 0 q -${headR} -${headR * 0.34} -${headR * 2} 0 Z" fill="${dark}" opacity="0.9"/>`);
+      return clipGroup(clipId, `
+        <path d="M -40 -6 C -38 -36 -20 -46 0 -46 C 20 -46 38 -36 40 -6
+          C 24 -18 -24 -18 -40 -6 Z" fill="${dark}" opacity="0.9"/>`);
     case 'freckles': {
       let s = '';
-      for (let i = 0; i < 6; i++) {
-        s += `<circle cx="${cx - headR * 0.4 + i * headR * 0.16}" cy="${headY + headR * 0.56}" r="1.5" fill="${darken(coat.base, 0.28)}" opacity="0.6"/>`;
+      for (let i = 0; i < 7; i++) {
+        s += `<circle cx="${-18 + i * 6}" cy="${16 + (i % 2) * 3}" r="1.6" fill="${darken(coat.base, 0.26)}" opacity="0.6"/>`;
       }
-      return inner(s);
+      return clipGroup(clipId, s);
     }
+    case 'mane':
+      return clipGroup(clipId, `
+        <circle cx="0" cy="-4" r="44" fill="none" stroke="${lighten(coat.base, 0.24)}" stroke-width="9" opacity="0.75"/>`);
     default:
-      return inner(`<ellipse cx="${cx - headR * 0.3}" cy="${headY - headR * 0.4}" rx="${headR * 0.42}" ry="${headR * 0.3}" fill="#fff" opacity="0.12"/>`);
+      return clipGroup(clipId, `
+        <ellipse cx="-13" cy="-24" rx="17" ry="11" fill="#ffffff" opacity="0.13"/>`);
+  }
+}
+
+function bodyMarkings(marks, coat, clipId, geo) {
+  const dark = coat.mark || darken(coat.base, 0.3);
+  const light = '#fffaf1';
+  const { cx, top, bottom, halfW } = geo;
+  switch (marks) {
+    case 'saddle':
+      return clipGroup(clipId, `
+        <path d="M ${cx - halfW - 4} ${bottom - 26} Q ${cx} ${top - 8} ${cx + halfW + 4} ${bottom - 26}
+          Q ${cx} ${bottom - 6} ${cx - halfW - 4} ${bottom - 26} Z" fill="${dark}" opacity="0.85"/>`);
+    case 'spots': {
+      let s = '';
+      const dots = [[-20, -6, 6], [-2, -18, 4.5], [17, -3, 5.5], [26, 13, 4], [-27, 14, 4], [4, 12, 6.5], [21, 26, 3.6], [-13, 27, 3.4]];
+      dots.forEach(([dx, dy, r]) => { s += `<circle cx="${cx + dx}" cy="${top + 26 + dy}" r="${r}" fill="${dark}" opacity="0.9"/>`; });
+      return clipGroup(clipId, s);
+    }
+    case 'stripes': {
+      let s = '';
+      for (let i = 0; i < 4; i++) {
+        const y = top + 14 + i * 12;
+        s += `<path d="M ${cx - halfW - 2} ${y} q ${halfW} ${-8 + (i % 2) * 5} ${halfW * 2 + 4} 1" stroke="${dark}" stroke-width="5.5" fill="none" opacity="0.75"/>`;
+      }
+      return clipGroup(clipId, s);
+    }
+    case 'patch':
+      return clipGroup(clipId, `
+        <path d="M ${cx - halfW - 2} ${top + 8} q ${halfW * 0.86} 10 ${halfW * 0.5} ${bottom - top}
+          q -${halfW * 0.6} -4 -${halfW * 0.9} -${bottom - top} Z" fill="${dark}" opacity="0.9"/>`);
+    case 'socks':
+      return clipGroup(clipId, `
+        <path d="M ${cx - halfW - 4} ${bottom - 18} h ${halfW * 2 + 8} v 24 h -${halfW * 2 + 8} Z" fill="${light}" opacity="0.92"/>`);
+    case 'cape':
+      return clipGroup(clipId, `
+        <path d="M ${cx - halfW - 4} 0 H ${cx + halfW + 4} V ${bottom} H ${cx - halfW - 4} Z" fill="${dark}" opacity="0.9"/>
+        <path d="M ${cx - 14} ${top} h 28 v 30 q -14 12 -28 0 Z" fill="${light}" opacity="0.95"/>`);
+    default:
+      return clipGroup(clipId, `
+        <ellipse cx="${cx - halfW * 0.4}" cy="${top + 18}" rx="${halfW * 0.42}" ry="14" fill="#ffffff" opacity="0.09"/>`);
   }
 }
 
 /* ---------------------------------------------------------------- accessories */
 
-function accessorySVG(acc, coat, build) {
-  const { cx, headY, headR, bodyY, ground } = GEO;
-  const neckY = headY + headR * 0.92;
+function accessorySVG(acc, coat, geo) {
   if (!acc) return '';
-  if (acc === 'bandana' || acc === 'bandana-stripe') {
-    const c1 = '#c96b4a', c2 = '#f6e7d4';
-    return `<path d="M ${cx - 26} ${neckY - 4} L ${cx + 26} ${neckY - 4} L ${cx + 2} ${neckY + 30} Z" fill="${c1}"/>
-      <path d="M ${cx - 20} ${neckY + 2} L ${cx + 20} ${neckY + 2} L ${cx + 4} ${neckY + 22} Z" fill="${c2}" opacity="0.8"/>
-      <path d="M ${cx - 26} ${neckY - 4} L ${cx + 26} ${neckY - 4}" stroke="${darken(c1, 0.2)}" stroke-width="4" stroke-linecap="round"/>`;
+  const { cx, neckY } = geo;
+  if (acc === 'bandana') {
+    return `<path d="M ${cx - 25} ${neckY - 6} L ${cx + 25} ${neckY - 6} L ${cx + 2} ${neckY + 27} Z" fill="#c96b4a" stroke="#a4532f" stroke-width="1.2"/>
+      <path d="M ${cx - 18} ${neckY} L ${cx + 18} ${neckY} L ${cx + 4} ${neckY + 19} Z" fill="#f6e7d4" opacity="0.85"/>
+      <path d="M ${cx - 25} ${neckY - 6} L ${cx + 25} ${neckY - 6}" stroke="#a4532f" stroke-width="3.4" stroke-linecap="round"/>`;
   }
-  if (acc === 'tag' || acc === 'collar') {
-    return `<path d="M ${cx - 25} ${neckY - 2} q 25 12 50 0" stroke="#b8892f" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <circle cx="${cx + 2}" cy="${neckY + 12}" r="5.5" fill="#e8c064" stroke="#a9771f" stroke-width="1.4"/>
-      <circle cx="${cx + 2}" cy="${neckY + 12}" r="1.7" fill="#a9771f" opacity="0.5"/>`;
+  if (acc === 'tag') {
+    return `<path d="M ${cx - 24} ${neckY - 4} Q ${cx} ${neckY + 9} ${cx + 24} ${neckY - 4}"
+        stroke="#b8892f" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <circle cx="${cx + 1}" cy="${neckY + 11}" r="5.4" fill="#e8c064" stroke="#a9771f" stroke-width="1.3"/>
+      <circle cx="${cx + 1}" cy="${neckY + 11}" r="1.7" fill="#a9771f" opacity="0.55"/>`;
   }
   if (acc === 'scarf') {
-    return `<path d="M ${cx - 24} ${neckY - 4} q 24 16 48 0 q 3 12 -6 14 q -18 8 -36 0 q -9 -3 -6 -14 Z" fill="#8b7bb8"/>
-      <path d="M ${cx + 14} ${neckY + 8} l 12 24 q 4 8 -4 9 q -7 1 -8 -6 l -6 -24 Z" fill="#7b6ba8"/>
-      <path d="M ${cx - 24} ${neckY - 4} q 24 16 48 0" stroke="#6b5b98" stroke-width="3" fill="none"/>`;
+    return `<path d="M ${cx - 22} ${neckY - 6} Q ${cx} ${neckY + 12} ${cx + 22} ${neckY - 6} Q ${cx + 24} ${neckY + 8} ${cx + 15} ${neckY + 12}
+        Q ${cx} ${neckY + 20} ${cx - 15} ${neckY + 12} Q ${cx - 24} ${neckY + 8} ${cx - 22} ${neckY - 6} Z" fill="#8b7bb8" stroke="#6b5b98" stroke-width="1.2"/>
+      <path d="M ${cx + 12} ${neckY + 9} l 11 22 q 4 7 -3 8 q -6 1 -7 -6 l -5 -22 Z" fill="#7b6ba8"/>`;
   }
   if (acc === 'flower') {
-    const fx = cx + headR * 0.66, fy = headY - headR * 0.62;
+    const fx = 30, fy = -30;
     let petals = '';
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      petals += `<ellipse cx="${fx + Math.cos(a) * 6.4}" cy="${fy + Math.sin(a) * 6.4}" rx="4.6" ry="3.4" fill="#fbf6ec" transform="rotate(${(a * 180) / Math.PI} ${fx + Math.cos(a) * 6.4} ${fy + Math.sin(a) * 6.4})"/>`;
+      const px = fx + Math.cos(a) * 6, py = fy + Math.sin(a) * 6;
+      petals += `<ellipse cx="${px}" cy="${py}" rx="4.6" ry="3.2" fill="#fbf6ec" stroke="#e6dcc9" stroke-width="0.6"
+        transform="rotate(${(a * 180) / Math.PI} ${px} ${py})"/>`;
     }
-    return `${petals}<circle cx="${fx}" cy="${fy}" r="3.6" fill="#e8b04b"/>`;
+    return `${petals}<circle cx="${fx}" cy="${fy}" r="3.4" fill="#e8b04b"/>`;
   }
   return '';
 }
 
+/* ---------------------------------------------------------------- head */
+
+/* Head-local space: centre (0,0), radius 40. */
+function headGroup(breed, coat, opts = {}) {
+  const build = breed.build;
+  const marks = breed.marks || 'none';
+  const SID = opts.sid;
+  const headClip = `${SID}h`;
+  const mood = opts.mood || 'content';
+  const sleeping = opts.sleeping;
+  const kind = build.face;
+
+  let eyeStyle = 'open';
+  let mouthStyle = 'smile';
+  let brows = false;
+  if (sleeping) { eyeStyle = 'closed'; mouthStyle = 'neutral'; }
+  if (mood === 'sleepy') { eyeStyle = 'sleepy'; mouthStyle = 'neutral'; }
+  if (mood === 'happy') { eyeStyle = 'happy'; mouthStyle = 'open'; }
+  if (mood === 'sad') { eyeStyle = 'sad'; mouthStyle = 'frown'; brows = true; }
+  if (mood === 'hungry') { mouthStyle = 'tongue'; brows = true; }
+  if (opts.expression === 'greet') { eyeStyle = 'happy'; mouthStyle = 'open'; }
+
+  const dark = darken(coat.base, 0.42);
+  const muzzleBy = { broad: [21, 15], long: [17, 17], short: [19, 12], flat: [16, 10] }[build.muzzle] || [20, 14];
+  const [mx, my] = muzzleBy;
+  const eyeR = 8.4;
+  const eyeX = 16.5;
+  const eyeY = -3;
+  const isMonkey = kind === 'monkey';
+  const isCat = kind === 'cat';
+
+  const muzzleFill = isMonkey ? mix(coat.belly, '#e8c4a4', 0.35) : lighten(coat.belly, 0.12);
+
+  return `
+  <defs>
+    <clipPath id="${headClip}"><ellipse cx="0" cy="0" rx="40" ry="38.5"/></clipPath>
+  </defs>
+  ${earsFor(build, coat, { scale: opts.earScale || 1 })}
+  ${isMonkey ? `<ellipse cx="0" cy="2" rx="36" ry="34" fill="${mix(coat.base, coat.belly, 0.7)}"/>` : ''}
+  <ellipse cx="0" cy="0" rx="40" ry="38.5" fill="${coat.base}" stroke="${darken(coat.base, 0.18)}" stroke-width="1.2"/>
+  ${headMarkings(marks, coat, headClip)}
+  <!-- soft top light -->
+  <ellipse cx="-11" cy="-20" rx="20" ry="12" fill="#ffffff" opacity="0.1"/>
+  <!-- ears that sit in front of the skull -->
+  ${build.ear === 'floppy' || build.ear === 'round' ? earsFor(build, coat, { front: true, scale: opts.earScale || 1 }) : ''}
+  <!-- muzzle -->
+  <ellipse cx="0" cy="${10 + my * 0.32}" rx="${mx}" ry="${my}" fill="${muzzleFill}" opacity="0.97"/>
+  <!-- cheeks -->
+  <ellipse cx="-24" cy="10" rx="10" ry="7" fill="${lighten(coat.base, 0.16)}" opacity="0.4"/>
+  <ellipse cx="24" cy="10" rx="10" ry="7" fill="${lighten(coat.base, 0.16)}" opacity="0.4"/>
+  <!-- eyes -->
+  ${eyeShape(-eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kind })}
+  ${eyeShape(eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kind })}
+  ${brows ? `<path d="M ${-eyeX - 7} ${eyeY - 15} Q ${-eyeX} ${eyeY - 19} ${-eyeX + 7} ${eyeY - 15}"
+      stroke="${dark}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.45"/>
+    <path d="M ${eyeX - 7} ${eyeY - 15} Q ${eyeX} ${eyeY - 19} ${eyeX + 7} ${eyeY - 15}"
+      stroke="${dark}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.45"/>` : ''}
+  <!-- nose + mouth -->
+  ${noseShape(0, 10 + my * 0.32 - my * 0.34, isCat ? 4.4 : 5.4, coat.nose)}
+  ${mouthShape(0, 10 + my * 0.32 + my * 0.1, Math.min(9, mx * 0.5), mouthStyle, dark)}
+  ${isCat ? whiskers(mx, 10 + my * 0.32, darken(coat.base, 0.45)) : ''}
+  ${isMonkey ? `<path d="M ${-mx - 2} ${8 + my * 0.32} q ${mx + 2} ${-my * 0.5} ${(mx + 2) * 2} 0"
+      stroke="${darken(coat.belly, 0.16)}" stroke-width="1.5" fill="none" opacity="0.35"/>` : ''}
+  ${accessorySVG(opts.accessory === 'flower' ? 'flower' : null, coat, { cx: 0, neckY: 30 })}`;
+}
+
+function whiskers(mx, my, colour) {
+  const s = `stroke="${colour}" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.5"`;
+  return `
+    <path d="M ${-mx * 0.7} ${my - 2} L ${-mx * 2.3} ${my - 8}" ${s}/>
+    <path d="M ${-mx * 0.7} ${my + 2} L ${-mx * 2.4} ${my + 2}" ${s}/>
+    <path d="M ${-mx * 0.7} ${my + 6} L ${-mx * 2.2} ${my + 11}" ${s}/>
+    <path d="M ${mx * 0.7} ${my - 2} L ${mx * 2.3} ${my - 8}" ${s}/>
+    <path d="M ${mx * 0.7} ${my + 2} L ${mx * 2.4} ${my + 2}" ${s}/>
+    <path d="M ${mx * 0.7} ${my + 6} L ${mx * 2.2} ${my + 11}" ${s}/>`;
+}
+
+/* ---------------------------------------------------------------- tail */
+
+function tailFor(build, coat) {
+  const t = build.tail;
+  const col = coat.mark ? darken(coat.mark, 0.08) : darken(coat.base, 0.12);
+  const light = lighten(col, 0.16);
+  switch (t) {
+    case 'fluff':
+      return `<g class="tail-wag" style="transform-origin:26px 128px">
+        <path d="M 26 132 C 52 132 60 112 56 92 C 54 80 46 76 41 82 C 35 89 40 98 46 99"
+          stroke="${col}" stroke-width="19" stroke-linecap="round" fill="none"/>
+        <path d="M 26 132 C 52 132 60 112 56 92 C 54 80 46 76 41 82"
+          stroke="${light}" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.55"/></g>`;
+    case 'feather':
+      return `<g class="tail-wag" style="transform-origin:26px 130px">
+        <path d="M 26 134 C 50 130 56 108 50 86" stroke="${col}" stroke-width="14" stroke-linecap="round" fill="none"/>
+        <path d="M 42 96 q 14 -4 16 10 q -12 8 -18 -2 Z" fill="${light}" opacity="0.6"/></g>`;
+    case 'ring':
+      return `<g class="tail-wag" style="transform-origin:26px 130px">
+        <path d="M 26 134 C 58 138 70 112 62 90 C 56 74 38 74 36 88 C 34 100 48 104 54 96"
+          stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <path d="M 26 134 C 58 138 70 112 62 90"
+          stroke="${light}" stroke-width="3.4" stroke-linecap="round" fill="none" opacity="0.4"/></g>`;
+    case 'whip':
+      return `<g class="tail-wag" style="transform-origin:26px 132px">
+        <path d="M 26 136 C 48 134 54 118 52 102" stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <circle cx="52" cy="101" r="4.6" fill="${col}"/></g>`;
+    case 'curl':
+      return `<g class="tail-wag" style="transform-origin:26px 132px">
+        <path d="M 26 134 C 44 134 48 118 44 106 C 38 96 32 98 30 108 C 28 118 40 122 44 112"
+          stroke="${col}" stroke-width="10" stroke-linecap="round" fill="none"/></g>`;
+    default: // wag
+      return `<g class="tail-wag" style="transform-origin:26px 132px">
+        <path d="M 26 134 C 52 134 58 112 50 92" stroke="${col}" stroke-width="12" stroke-linecap="round" fill="none"/>
+        <path d="M 26 134 C 52 134 58 112 50 92" stroke="${light}" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.45"/></g>`;
+  }
+}
+
 /* ---------------------------------------------------------------- full pet */
 
-export function petSVG(pet, opts = {}) {
+const GEO = { cx: 100, ground: 186, headY: 84, headR: 40 };
+
+function escAttr(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+export function petSVG(breed, opts = {}) {
   const stageId = opts.stageId || 'adult';
+  const st = stageShape(stageId);
   const mood = opts.mood || 'content';
-  const st = stageScale(stageId);
-  const breed = pet;
   const coat = breed.coat;
   const build = breed.build;
   const marks = breed.marks || 'none';
-  const acc = opts.accessory || null;
-  const sizeMul = (build.size || 1) * st.s;
-  const scruffy = opts.scruffy || 0; // 0..1
+  const scruffy = clamp01(opts.scruffy || 0);
   const dirt = clamp01(opts.dirt != null ? opts.dirt : 0);
-
-  const g = GEO;
-  const headR = g.headR * st.head;
-  const bodyRX = g.bodyRX * st.body * (build.size || 1);
-  const bodyRY = g.bodyRY * st.body * (build.size || 1);
-  const headY = g.headY + (1 - st.s) * 12;
-  const bodyY = g.bodyY + (1 - st.s) * 6;
-
-  /* ---- face style from mood ---- */
-  let eyeStyle = 'open';
-  let mouthStyle = 'smile';
-  let browLift = 0;
-  if (opts.sleeping || mood === 'sleepy') { eyeStyle = 'closed'; mouthStyle = 'neutral'; }
-  if (mood === 'happy') { eyeStyle = 'happy'; mouthStyle = 'open'; }
-  if (mood === 'sad') { eyeStyle = 'sad'; mouthStyle = 'frown'; browLift = 1; }
-  if (mood === 'hungry') { eyeStyle = 'open'; mouthStyle = 'tongue'; browLift = 0.5; }
-  if (mood === 'scruffy') { eyeStyle = 'sad'; mouthStyle = 'frown'; }
-  if (opts.expression === 'greet') { eyeStyle = 'happy'; mouthStyle = 'open'; }
-
   const SID = nid();
   const bodyClip = `${SID}b`;
-  const headClip = `${SID}h`;
-  const shadowId = `${SID}s`;
+  const acc = opts.accessory || null;
 
-  const bodyPath = `M ${g.cx - bodyRX} ${g.ground - 16}
-    C ${g.cx - bodyRX - 5} ${bodyY}, ${g.cx - bodyRX * 0.72} ${bodyY - bodyRY}, ${g.cx} ${bodyY - bodyRY}
-    C ${g.cx + bodyRX * 0.72} ${bodyY - bodyRY}, ${g.cx + bodyRX + 5} ${bodyY}, ${g.cx + bodyRX} ${g.ground - 16}
-    Q ${g.cx + bodyRX} ${g.ground - 5} ${g.cx + bodyRX - 17} ${g.ground - 5}
-    L ${g.cx - bodyRX + 17} ${g.ground - 5}
-    Q ${g.cx - bodyRX} ${g.ground - 5} ${g.cx - bodyRX} ${g.ground - 16} Z`;
+  const cx = GEO.cx;
+  const ground = GEO.ground;
+  const halfW = 34;
+  const top = 124;
+  const bottom = 182;
+  const headY = 86;
+  const headScale = st.head;
+  const dark = darken(coat.base, 0.2);
 
-  const muzzleW = build.muzzle === 'flat' ? headR * 0.42 : build.muzzle === 'short' ? headR * 0.4 : build.muzzle === 'long' ? headR * 0.44 : headR * 0.46;
-  const muzzleY = headY + headR * (build.muzzle === 'long' ? 0.46 : 0.4);
-  const muzzleH = build.muzzle === 'long' ? headR * 0.32 : headR * 0.26;
-  const faceKind = build.face;
-  const eyeR = headR * 0.17;
-  const eyeY = headY - headR * 0.06;
-  const eyeX = headR * 0.42;
+  const bodyPath = `M ${cx - halfW} ${top + 12}
+    C ${cx - halfW - 3} ${top + 34}, ${cx - halfW - 5} ${bottom - 16}, ${cx - halfW - 2} ${bottom - 2}
+    Q ${cx - halfW + 8} ${bottom + 2} ${cx - 12} ${bottom + 2}
+    L ${cx + 12} ${bottom + 2}
+    Q ${cx + halfW - 8} ${bottom + 2} ${cx + halfW + 2} ${bottom - 2}
+    C ${cx + halfW + 5} ${bottom - 16}, ${cx + halfW + 3} ${top + 34}, ${cx + halfW} ${top + 12}
+    C ${cx + 22} ${top - 4}, ${cx - 22} ${top - 4}, ${cx - halfW} ${top + 12} Z`;
 
-  const hasMaskFace = faceKind === 'monkey';
+  const geo = { cx, top, bottom, halfW, ground, neckY: top + 4 };
 
-  const scruffTufts = scruffy > 0.3 ? `
-    <path d="M ${g.cx - bodyRX * 0.9} ${bodyY - 4} l -7 -5 l 3 7 l -6 1" stroke="${darken(coat.base, 0.22)}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.7"/>
-    <path d="M ${g.cx + bodyRX * 0.86} ${bodyY + 2} l 7 -4 l -3 7 l 6 2" stroke="${darken(coat.base, 0.22)}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.7"/>
-    <path d="M ${g.cx + 6} ${bodyY - bodyRY - 2} l 4 -6 M ${g.cx - 4} ${bodyY - bodyRY - 1} l -2 -6" stroke="${darken(coat.base, 0.2)}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.65"/>` : '';
+  const scruffTufts = scruffy > 0.32 ? `
+    <path d="M ${cx - halfW + 2} ${top + 30} l -7 -4 l 3 7 l -6 2" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+    <path d="M ${cx + halfW - 2} ${top + 34} l 7 -4 l -3 7 l 6 2" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
+    <path d="M ${cx + 8} ${top - 2} l 3 -6 M ${cx - 6} ${top - 1} l -2 -6" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>` : '';
 
-  const dirtSpots = dirt > 0.15 ? `
-    <ellipse cx="${g.cx - bodyRX * 0.34}" cy="${bodyY + 12}" rx="${16 * dirt + 6}" ry="${9 * dirt + 4}" fill="#8a6a45" opacity="${0.22 + dirt * 0.3}"/>
-    <ellipse cx="${g.cx + bodyRX * 0.42}" cy="${bodyY - 6}" rx="${10 * dirt + 4}" ry="${7 * dirt + 3}" fill="#8a6a45" opacity="${0.16 + dirt * 0.26}"/>` : '';
+  const dirtSpots = dirt > 0.14 ? `
+    <ellipse cx="${cx - 12}" cy="${top + 38}" rx="${13 * dirt + 5}" ry="${7 * dirt + 3}" fill="#8a6a45" opacity="${0.16 + dirt * 0.26}"/>
+    <ellipse cx="${cx + 14}" cy="${top + 22}" rx="${9 * dirt + 4}" ry="${6 * dirt + 3}" fill="#8a6a45" opacity="${0.13 + dirt * 0.22}"/>` : '';
 
-  return `<svg class="pet-svg" viewBox="0 0 200 200" role="img" aria-label="${escapeAttr(opts.label || 'A pet')}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="pet-svg" viewBox="0 0 200 200" role="img" aria-label="${escAttr(opts.label || breed.name || 'A pet')}" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <radialGradient id="${shadowId}" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#4b3b28" stop-opacity="0.26"/>
+    <radialGradient id="${SID}sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4b3b28" stop-opacity="0.28"/>
       <stop offset="100%" stop-color="#4b3b28" stop-opacity="0"/>
     </radialGradient>
     <clipPath id="${bodyClip}"><path d="${bodyPath}"/></clipPath>
-    <clipPath id="${headClip}"><ellipse cx="${g.cx}" cy="${headY}" rx="${headR}" ry="${headR * 0.96}"/></clipPath>
   </defs>
-  <g transform="translate(${g.cx} ${g.ground}) scale(${sizeMul}) translate(${-g.cx} ${-g.ground})">
-    <ellipse cx="${g.cx}" cy="${g.ground - 1}" rx="${bodyRX * 1.28}" ry="9" fill="url(#${shadowId})"/>
-    ${tailFor(build, coat, coat.mark ? darken(coat.mark, 0.1) : darken(coat.base, 0.16))}
+  <g transform="translate(${cx} ${ground}) scale(${st.s * (build.size || 1)}) translate(${-cx} ${-ground})">
+    <ellipse cx="${cx}" cy="${ground + 1}" rx="${halfW * 1.34}" ry="9.5" fill="url(#${SID}sh)"/>
+    ${tailFor(build, coat)}
     <g class="pet-body">
       <g class="breathe">
-        <!-- back legs -->
-        <ellipse cx="${g.cx - bodyRX * 0.72}" cy="${g.ground - 12}" rx="${bodyRX * 0.36}" ry="${bodyRX * 0.28}" fill="${darken(coat.base, 0.07)}"/>
-        <ellipse cx="${g.cx + bodyRX * 0.72}" cy="${g.ground - 12}" rx="${bodyRX * 0.36}" ry="${bodyRX * 0.28}" fill="${darken(coat.base, 0.07)}"/>
+        <!-- rear haunch -->
+        <ellipse cx="${cx + halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}"/>
+        <ellipse cx="${cx - halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}"/>
         <!-- body -->
-        <path d="${bodyPath}" fill="${coat.base}"/>
-        ${bodyMarkings(marks, coat, bodyClip)}
-        <ellipse cx="${g.cx}" cy="${bodyY + 2}" rx="${bodyRX * 0.56}" ry="${bodyRY * 0.62}" fill="${coat.belly}" opacity="0.92"/>
+        <path d="${bodyPath}" fill="${coat.base}" stroke="${darken(coat.base, 0.14)}" stroke-width="1.2"/>
+        ${bodyMarkings(marks, coat, bodyClip, geo)}
+        <!-- chest -->
+        <ellipse cx="${cx}" cy="${top + 30}" rx="19" ry="23" fill="${coat.belly}" opacity="0.95"/>
         <!-- front legs -->
-        <rect x="${g.cx - bodyRX * 0.42}" y="${bodyY + 8}" width="${bodyRX * 0.28}" height="${g.ground - bodyY - 12}" rx="${bodyRX * 0.14}" fill="${coat.base}"/>
-        <rect x="${g.cx + bodyRX * 0.14}" y="${bodyY + 8}" width="${bodyRX * 0.28}" height="${g.ground - bodyY - 12}" rx="${bodyRX * 0.14}" fill="${coat.base}"/>
-        <ellipse cx="${g.cx - bodyRX * 0.28}" cy="${g.ground - 6}" rx="${bodyRX * 0.22}" ry="${bodyRX * 0.13}" fill="${lighten(coat.base, 0.1)}"/>
-        <ellipse cx="${g.cx + bodyRX * 0.28}" cy="${g.ground - 6}" rx="${bodyRX * 0.22}" ry="${bodyRX * 0.13}" fill="${lighten(coat.base, 0.1)}"/>
+        <rect x="${cx - 19}" y="${top + 34}" width="${13}" height="${bottom - top - 30}" rx="6.5" fill="${coat.base}" stroke="${darken(coat.base, 0.12)}" stroke-width="1"/>
+        <rect x="${cx + 6}" y="${top + 34}" width="${13}" height="${bottom - top - 30}" rx="6.5" fill="${coat.base}" stroke="${darken(coat.base, 0.12)}" stroke-width="1"/>
+        <ellipse cx="${cx - 12.5}" cy="${bottom - 3}" rx="8.5" ry="4.6" fill="${lighten(coat.belly, 0.1)}"/>
+        <ellipse cx="${cx + 12.5}" cy="${bottom - 3}" rx="8.5" ry="4.6" fill="${lighten(coat.belly, 0.1)}"/>
         ${scruffTufts}
         ${dirtSpots}
       </g>
-      <!-- head -->
-      ${build.ear === 'floppy' || build.ear === 'round' ? '' : earsFor(build, coat, headR, stageId)}
-      <g transform="translate(0 ${-bodyRY * 0.1})">
-        <ellipse cx="${g.cx}" cy="${headY + headR * 0.4}" rx="${headR * 0.72}" ry="${headR * 0.5}" fill="${coat.base}"/>
-        ${hasMaskFace ? `<ellipse cx="${g.cx}" cy="${headY + headR * 0.06}" rx="${headR * 0.82}" ry="${headR * 0.84}" fill="${mix(coat.base, coat.belly, 0.72)}"/>` : ''}
-        <ellipse cx="${g.cx}" cy="${headY}" rx="${headR}" ry="${headR * 0.96}" fill="${coat.base}"/>
-        ${headMarkings(marks, coat, headClip)}
-        ${hasMaskFace ? `<path d="M ${g.cx - headR} ${headY - headR * 0.5} q ${headR} -${headR * 0.62} ${headR * 2} 0 q -${headR * 0.2} -${headR * 0.3} -${headR * 0.9} -${headR * 0.28} q -${headR * 0.9} ${-headR * 0.02} -${headR * 1.1} ${headR * 0.3} Z" fill="${darken(coat.base, 0.06)}" opacity="0.5"/>` : ''}
-        ${build.ear === 'floppy' || build.ear === 'round' ? earsFor(build, coat, headR, stageId) : ''}
-        <!-- cheeks -->
-        <ellipse cx="${g.cx - headR * 0.62}" cy="${headY + headR * 0.2}" rx="${headR * 0.3}" ry="${headR * 0.22}" fill="${coat.belly}" opacity="0.55"/>
-        <ellipse cx="${g.cx + headR * 0.62}" cy="${headY + headR * 0.2}" rx="${headR * 0.3}" ry="${headR * 0.22}" fill="${coat.belly}" opacity="0.55"/>
-        <!-- muzzle -->
-        <ellipse cx="${g.cx}" cy="${muzzleY}" rx="${muzzleW}" ry="${muzzleH}" fill="${hasMaskFace ? mix(coat.belly, '#e8c9a8', 0.5) : lighten(coat.belly, 0.2)}"/>
-        <!-- eyes -->
-        ${eye(g.cx - eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kindStyle: faceKind })}
-        ${eye(g.cx + eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kindStyle: faceKind })}
-        ${browLift > 0 ? `<path d="M ${g.cx - eyeX - eyeR} ${eyeY - eyeR * 1.9} q ${eyeR} -${eyeR * 0.7} ${eyeR * 2} 0" stroke="${darken(coat.base, 0.4)}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>
-          <path d="M ${g.cx + eyeX - eyeR} ${eyeY - eyeR * 1.9} q ${eyeR} -${eyeR * 0.7} ${eyeR * 2} 0" stroke="${darken(coat.base, 0.4)}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5"/>` : ''}
-        ${nose(g.cx, muzzleY - muzzleH * 0.22, muzzleW * 0.42, coat.nose)}
-        ${mouth(g.cx, muzzleY + muzzleH * 0.12, muzzleW * 0.52, mouthStyle)}
-        ${faceKind === 'cat' ? whiskers(g.cx, muzzleY, muzzleW, darken(coat.base, 0.45)) : ''}
-        ${faceKind === 'monkey' ? `
-          <path d="M ${g.cx - muzzleW * 0.9} ${muzzleY - muzzleH * 0.1} q ${muzzleW * 0.9} -${muzzleH * 0.5} ${muzzleW * 1.8} 0" stroke="${darken(coat.belly, 0.12)}" stroke-width="1.6" fill="none" opacity="0.45"/>` : ''}
+      <g class="pet-head" transform="translate(${cx} ${headY}) scale(${headScale})">
+        ${headGroup(breed, coat, {
+          sid: SID, mood, sleeping: opts.sleeping, expression: opts.expression,
+          accessory: acc, earScale: st.ear,
+        })}
       </g>
     </g>
-    ${accessorySVG(acc, coat, build)}
+    ${accessorySVG(acc === 'flower' ? null : acc, coat, geo)}
   </g>
 </svg>`;
 }
 
-/* head-only avatar for cards and lists */
-export function petHeadSVG(pet, opts = {}) {
-  const breed = pet;
-  const coat = breed.coat;
-  const build = breed.build;
-  const stageId = opts.stageId || 'adult';
-  const st = stageScale(stageId);
-  const headR = 40 * st.head;
-  const SID = nid();
-  const headClip = `${SID}h`;
-  const mood = opts.mood || 'content';
-  let eyeStyle = 'open', mouthStyle = 'smile';
-  if (mood === 'sad') { eyeStyle = 'sad'; mouthStyle = 'frown'; }
-  if (mood === 'happy') { eyeStyle = 'happy'; mouthStyle = 'open'; }
-  if (mood === 'sleepy') { eyeStyle = 'closed'; mouthStyle = 'neutral'; }
-  const cx = 100, headY = 104;
-  const muzzleW = build.muzzle === 'flat' ? headR * 0.42 : headR * 0.45;
-  const muzzleY = headY + headR * 0.42;
-  const eyeR = headR * 0.17, eyeY = headY - headR * 0.05, eyeX = headR * 0.42;
-  const earY = headY - headR * 0.36;
-  const ex = headR * 0.78;
-  const acc = opts.accessory || null;
+/* ---------------------------------------------------------------- avatar */
 
-  return `<svg viewBox="30 20 140 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <defs><clipPath id="${headClip}"><ellipse cx="${cx}" cy="${headY}" rx="${headR}" ry="${headR * 0.96}"/></clipPath></defs>
-  ${build.ear === 'floppy' || build.ear === 'round' ? '' : earsFor(build, coat, headR, stageId)}
-  <ellipse cx="${cx}" cy="${headY + headR * 0.5}" rx="${headR * 0.74}" ry="${headR * 0.5}" fill="${coat.base}"/>
-  ${build.face === 'monkey' ? `<ellipse cx="${cx}" cy="${headY + headR * 0.06}" rx="${headR * 0.82}" ry="${headR * 0.84}" fill="${mix(coat.base, coat.belly, 0.72)}"/>` : ''}
-  <ellipse cx="${cx}" cy="${headY}" rx="${headR}" ry="${headR * 0.96}" fill="${coat.base}"/>
-  ${headMarkings(breed.marks || 'none', coat, headClip)}
-  ${build.ear === 'floppy' || build.ear === 'round' ? earsFor(build, coat, headR, stageId) : ''}
-  <ellipse cx="${cx}" cy="${muzzleY}" rx="${muzzleW}" ry="${headR * 0.26}" fill="${build.face === 'monkey' ? mix(coat.belly, '#e8c9a8', 0.5) : lighten(coat.belly, 0.2)}"/>
-  ${eye(cx - eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kindStyle: build.face })}
-  ${eye(cx + eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kindStyle: build.face })}
-  ${nose(cx, muzzleY - headR * 0.05, muzzleW * 0.42, coat.nose)}
-  ${mouth(cx, muzzleY + headR * 0.05, muzzleW * 0.5, mouthStyle)}
-  ${build.face === 'cat' ? whiskers(cx, muzzleY, muzzleW, darken(coat.base, 0.45)) : ''}
-  ${acc === 'flower' ? accessorySVG('flower', coat, build) : ''}
-</svg>`;
+export function petHeadSVG(breed, opts = {}) {
+  const st = stageShape(opts.stageId || 'adult');
+  const SID = nid();
+  return `<svg viewBox="-62 -62 124 124" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g transform="scale(${1.02 * (breed.build.size || 1)}) translate(0 4)">
+      ${headGroup(breed, breed.coat, {
+        sid: SID,
+        mood: opts.mood || 'content',
+        sleeping: opts.sleeping,
+        accessory: opts.accessory || null,
+        earScale: st.ear * 0.94,
+      })}
+    </g>
+  </svg>`;
 }
 
-/* breed portrait at a larger size, used in the store and the book */
 export function breedPortrait(breed, opts = {}) {
   return petSVG(breed, { stageId: opts.stageId || 'adult', mood: opts.mood || 'happy', label: breed.name, ...opts });
 }
 
-function escapeAttr(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-}
-
-/* person a pet is drawn as: breed + their own coat drift, so two
-   Labradors are not identical */
 export function petAppearance(pet) {
-  const breed = pet && pet.breed ? pet.breed : null;
-  return breed;
+  return pet && pet.breed ? pet.breed : null;
 }

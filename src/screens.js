@@ -111,9 +111,9 @@ export function homeScreen(ctx) {
           ${icon('heart', '')}
         </div>
       </div>
-      ${S.settings().showMeters ? NEED_KEYS.map((k) => meterHTML({
+      ${S.settings().showMeters ? `<div class="meters-grid">${NEED_KEYS.map((k) => meterHTML({
         key: k, label: NEED_META[k].label, value: pet.care.needs[k], color: NEED_META[k].color, icon: NEED_META[k].icon,
-      })).join('') : `<div class="tiny faint">Meters are hidden. Turn them back on in Settings.</div>`}
+      })).join('')}</div>` : `<div class="tiny faint">Meters are hidden. Turn them back on in Settings.</div>`}
       ${stageP.next ? `<div class="divider"></div>
         <div class="row row--between tiny faint" style="margin-bottom:5px">
           <span>Growing toward ${STAGES[stageP.next].label.toLowerCase()}</span><span class="mono">${Math.round(stageP.pct)}%</span>

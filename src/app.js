@@ -203,6 +203,7 @@ function onReturn() {
 function render() {
   if (!app.root) return;
   teardownGame();
+  closeSheet();
   const screen = buildScreen();
   app.root.innerHTML = `
     ${app.account ? topbarHTML(screen) : ''}
@@ -293,7 +294,7 @@ function topbarHTML(screen) {
   return `<header class="topbar">
     <div class="topbar__inner">
       ${isSub ? `<button class="btn btn--icon btn--ghost btn--sm" id="back-btn" aria-label="Back">${icon('back')}</button>` : ''}
-      ${pet && !isSub ? `<button class="petcard__av" id="pet-switch" style="width:38px;height:38px;border:none;background:var(--cream-deep)">${petAvatar(pet)}</button>` : ''}
+      ${pet && !isSub ? `<button class="avatar-btn" id="pet-switch" aria-label="Switch pet">${petAvatar(pet)}</button>` : ''}
       <div class="grow" style="min-width:0">
         <div class="topbar__title">${esc(screen.title || 'Habitat Pets')}</div>
         ${screen.sub ? `<div class="topbar__sub">${screen.sub}</div>` : ''}
