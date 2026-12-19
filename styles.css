@@ -1103,7 +1103,9 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   background: var(--cream);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(12px + env(safe-area-inset-bottom, 0px));
 }
 .walk-top {
