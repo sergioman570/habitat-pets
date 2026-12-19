@@ -587,6 +587,40 @@ export const ADVENTURE_SPOTS = [
   },
 ];
 
+/* ---------- walks: taken together, right now, on a lead ---------- */
+export const WALK_ROUTES = [
+  {
+    id: 'block', name: 'Round the Block', minutes: 6, tint: '#a9c47a',
+    blurb: 'Past the blue door, the bins, and back again. The classic.',
+    stops: [
+      'sniffed the lamp post for a long time and learned everything about it',
+      'met a very small dog and was very brave about it',
+      'watched a cat in a window and said nothing at all',
+    ],
+    finds: ['a good stick', 'a leaf worth carrying', 'a smell from the bakery'],
+  },
+  {
+    id: 'park', name: 'To the Park', minutes: 14, tint: '#8fc0d4',
+    blurb: 'The long way, with grass at the end of it and a bench to sit on.',
+    stops: [
+      'ran a little bit, then stopped to think about it',
+      'made friends with a bench and would not leave it',
+      'sat in the grass and watched the whole sky go past',
+    ],
+    finds: ['a tennis ball, slightly flat', 'a feather from something blue', 'a conker in its shell'],
+  },
+  {
+    id: 'river', name: 'By the River', minutes: 24, tint: '#7fa9c4',
+    blurb: 'Water, ducks, and a long sit on the wall before the walk home.',
+    stops: [
+      'watched the water for a while without saying anything',
+      'had a long, one-sided conversation with a duck',
+      'stood at the edge and sniffed the whole wind',
+    ],
+    finds: ['a smooth river stone', 'a duck feather', 'a bottle cap worn smooth'],
+  },
+];
+
 /* ---------- mini games ---------- */
 export const GAMES = {
   fetch: { id: 'fetch', name: 'Fetch', blurb: 'Toss, chase, bring it back. Aim where the wind is not.' },
@@ -663,6 +697,11 @@ export const SPEECH = {
   groom: [
     'That is a lot of brushing. I am tolerating it beautifully.',
     'I look incredible. I always looked incredible. Now it is official.',
+  ],
+  cozy: [
+    'I am going to lie down right here beside you. Do not move.',
+    'Yes. This. This is exactly what the floor is for.',
+    'I will be very still and very close. That is all.',
   ],
   playStart: ['Finally. Let\u2019s go.', 'I have been ready since breakfast.'],
   trickSuccess: [

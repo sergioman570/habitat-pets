@@ -24,7 +24,7 @@ async function main() {
 
   const {
     BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
-    UNLOCKS, ADVENTURE_SPOTS, TRICKS, GAMES, SPEECH, SEASONS,
+    UNLOCKS, ADVENTURE_SPOTS, TRICKS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
   } = roster;
 
   /* 1. every breed trait exists */
@@ -151,6 +151,17 @@ async function main() {
   }
   ok('adventure spots resolve');
 
+  /* 10b. walk routes are complete (walked together in the room, not a timer) */
+  if (!Array.isArray(WALK_ROUTES) || WALK_ROUTES.length < 3) fail('walk routes missing');
+  for (const r of WALK_ROUTES || []) {
+    if (!r.id || !r.name || !r.blurb) fail(`walk route ${r.id || '?'}: missing id/name/blurb`);
+    if (!r.minutes) fail(`walk route ${r.id}: no duration`);
+    if (!Array.isArray(r.stops) || !r.stops.length) fail(`walk route ${r.id}: no stops`);
+    if (!Array.isArray(r.finds) || !r.finds.length) fail(`walk route ${r.id}: no finds`);
+    if (r.stops && r.finds && r.stops.length > r.finds.length) fail(`walk route ${r.id}: more stops than things to find`);
+  }
+  ok('walk routes resolve');
+
   /* 11. speech buckets all non-empty and each entry a string */
   for (const [k, v] of Object.entries(SPEECH)) {
     if (!Array.isArray(v) || !v.length) fail(`speech ${k}: empty or not an array`);
@@ -191,62 +202,134 @@ async function main() {
   function scanQuotes(src, file) {
     let i = 0;
     let line = 1;
-    // states: code, sq, dq, tpl, lineComment, blockComment
-    let st = 'code';
-    let tplDepth = 0;      // ${ } nesting inside a template
-    let sqOpenAt = 0;
     const n = src.length;
+    let sqOpenAt = 0;
+    /* A stack, so nested template literals are understood: their text may
+       hold apostrophes, while their ${} expressions are code again. */
+    const stack = []; // frames: { kind: 'tpl' } or { kind: 'expr', depth }
+    let lastSig = '';
+    const REGEX_PREV = '(,=:[!&|?{};+-*%<>~^';
+
+    const inCode = () => stack.length === 0 || stack[stack.length - 1].kind === 'expr';
+    const skip = (k) => {
+      for (let j = 0; j < k && i < n; j++) {
+        if (src[i] === '\n') line++;
+        i++;
+      }
+    };
+
     while (i < n) {
       const c = src[i];
       const nx = src[i + 1];
-      if (c === '\n') line++;
 
-      if (st === 'code') {
-        if (c === '/' && nx === '/') { st = 'lineComment'; i += 2; continue; }
-        if (c === '/' && nx === '*') { st = 'blockComment'; i += 2; continue; }
-        if (c === "'") { st = 'sq'; sqOpenAt = line; i++; continue; }
-        if (c === '"') { st = 'dq'; i++; continue; }
-        if (c === '`') { st = 'tpl'; tplDepth = 0; i++; continue; }
-        i++; continue;
-      }
-      if (st === 'lineComment') {
-        if (c === '\n') st = 'code';
-        i++; continue;
-      }
-      if (st === 'blockComment') {
-        if (c === '*' && nx === '/') { st = 'code'; i += 2; continue; }
-        i++; continue;
-      }
-      if (st === 'sq') {
-        if (c === '\\') { i += 2; continue; }
-        if (c === "'") { st = 'code'; i++; continue; }
-        // an unescaped newline inside a single-quoted string is the bug
-        if (c === '\n') {
-          fail(`${file}:${line} unterminated single-quoted string starting on line ${sqOpenAt}`);
-          return;
+      if (inCode()) {
+        if (c === '/' && nx === '/') {
+          skip(2);
+          while (i < n && src[i] !== '\n') i++;
+          continue;
         }
-        i++; continue;
-      }
-      if (st === 'dq') {
-        if (c === '\\') { i += 2; continue; }
-        if (c === '"') { st = 'code'; i++; continue; }
-        i++; continue;
-      }
-      if (st === 'tpl') {
-        if (c === '\\') { i += 2; continue; }
-        if (c === '$' && nx === '{') { tplDepth++; i += 2; continue; }
-        if (c === '}' && tplDepth > 0) { tplDepth--; i++; continue; }
-        // inside ${...} we are back to code, so recurse the counting
-        if (tplDepth > 0) {
-          if (c === "'") { st = 'sq'; sqOpenAt = line; i++; continue; }
-          if (c === '"') { st = 'dq'; i++; continue; }
-          if (c === '`') { /* nested template: treat as code-ish, skip */ i++; continue; }
+        if (c === '/' && nx === '*') {
+          skip(2);
+          while (i < n && !(src[i] === '*' && src[i + 1] === '/')) skip(1);
+          if (i < n) skip(2);
+          continue;
         }
-        if (c === '`' && tplDepth === 0) { st = 'code'; i++; continue; }
-        i++; continue;
+        if (c === "'") {
+          sqOpenAt = line;
+          skip(1);
+          let closed = false;
+          while (i < n) {
+            const ch = src[i];
+            if (ch === '\\') { skip(2); continue; }
+            if (ch === "'") { skip(1); closed = true; break; }
+            if (ch === '\n') break; // an unescaped newline is the boot bug
+            skip(1);
+          }
+          if (!closed) {
+            fail(`${file}:${line} unterminated single-quoted string starting on line ${sqOpenAt}`);
+            return;
+          }
+          lastSig = "'";
+          continue;
+        }
+        if (c === '"') {
+          skip(1);
+          while (i < n) {
+            const ch = src[i];
+            if (ch === '\\') { skip(2); continue; }
+            if (ch === '"') { skip(1); break; }
+            if (ch === '\n') break;
+            skip(1);
+          }
+          lastSig = '"';
+          continue;
+        }
+        if (c === '`') {
+          skip(1);
+          stack.push({ kind: 'tpl' });
+          lastSig = '`';
+          continue;
+        }
+        if (c === '/' && (lastSig === '' || REGEX_PREV.includes(lastSig))) {
+          // a regex literal: quotes inside it are not string delimiters
+          skip(1);
+          let inClass = false;
+          while (i < n) {
+            const ch = src[i];
+            if (ch === '\\') { skip(2); continue; }
+            if (ch === '\n') break;
+            if (ch === '[') inClass = true;
+            else if (ch === ']') inClass = false;
+            else if (ch === '/' && !inClass) { skip(1); break; }
+            skip(1);
+          }
+          while (i < n && /[a-z]/i.test(src[i])) skip(1);
+          lastSig = '/';
+          continue;
+        }
+        if (c === '{') {
+          const top = stack[stack.length - 1];
+          if (top && top.kind === 'expr') top.depth++;
+          skip(1);
+          lastSig = '{';
+          continue;
+        }
+        if (c === '}') {
+          const top = stack[stack.length - 1];
+          if (top && top.kind === 'expr') {
+            if (top.depth === 0) {
+              stack.pop(); // back into the template text this ${} sits in
+              skip(1);
+              lastSig = '`';
+              continue;
+            }
+            top.depth--;
+          }
+          skip(1);
+          lastSig = '}';
+          continue;
+        }
+        if (!/\s/.test(c)) lastSig = c;
+        skip(1);
+        continue;
       }
+
+      /* template literal text */
+      if (c === '\\') { skip(2); continue; }
+      if (c === '$' && nx === '{') {
+        skip(2);
+        stack.push({ kind: 'expr', depth: 0 });
+        continue;
+      }
+      if (c === '`') {
+        skip(1);
+        stack.pop();
+        lastSig = '`';
+        continue;
+      }
+      skip(1);
     }
-    if (st === 'sq') fail(`${file}: unterminated single-quoted string starting on line ${sqOpenAt}`);
+    if (!inCode()) fail(`${file}: unterminated template literal on line ${line}`);
   }
 
   const files = fs.readdirSync(SRC).filter((f) => f.endsWith('.js'));
@@ -259,7 +342,8 @@ async function main() {
   const engine = await import('file://' + shim2);
   const required = ['candidateToPet', 'tick', 'careFeed', 'careWater', 'careGroom', 'carePlay',
     'carePet', 'trainPet', 'runContest', 'sendAdventure', 'collectAdventure', 'exportPet',
-    'importPet', 'seedDemoPet', 'claimUnlocks', 'seasonQuests', 'bookState', 'storeRoster'];
+    'importPet', 'seedDemoPet', 'claimUnlocks', 'seasonQuests', 'bookState', 'storeRoster',
+    'careLie', 'careGetUp', 'careWalk', 'isCozy'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -282,6 +366,12 @@ async function main() {
       engine.sendAdventure(pet, 'meadow');
       pet.adventure.dueAt = 0;
       engine.collectAdventure(pet);
+      engine.careLie(pet);
+      engine.careGetUp(pet);
+      const beforeWalks = pet.counters.walks || 0;
+      engine.careWalk(pet, { routeId: 'block', finds: ['a good stick'] });
+      if ((pet.counters.walks || 0) !== beforeWalks + 1) fail(`walk did not count for ${c.breedId}`);
+      if (!Array.isArray(pet.walkLog) || !pet.walkLog.length) fail(`walk log missing for ${c.breedId}`);
       engine.claimUnlocks(pet);
       engine.seasonQuests(pet);
       const json = engine.exportString(pet);
@@ -348,6 +438,149 @@ async function main() {
     }
   }
   ok('scenes and spot art render for every phase');
+
+  /* 20. the idle brain: mannerisms by mood, stage, personality and time of day */
+  const shim5 = path.join(shimDir, 'behaviour_shim.mjs');
+  fs.writeFileSync(shim5, `export * from '${SRC}/behaviour.js';\n`);
+  const behaviour = await import('file://' + shim5);
+  try {
+    if (!behaviour.behaviourTableComplete()) fail('behaviour table is incomplete');
+    for (const id of behaviour.BEHAVIOUR_IDS) {
+      if (!behaviour.BEHAVIOURS[id]) fail(`behaviour ${id} is missing from the table`);
+      else if (!Array.isArray(behaviour.BEHAVIOURS[id].lines) || !behaviour.BEHAVIOURS[id].lines.length) fail(`behaviour ${id}: no lines`);
+      const label = behaviour.behaviourLabel(id);
+      if (!label || label === 'moving about') fail(`behaviour ${id}: no readable label`);
+    }
+    const expected = ['wander', 'watch', 'groom', 'sniff', 'doze', 'follow', 'nudge'];
+    for (const id of expected) {
+      if (!behaviour.BEHAVIOUR_IDS.includes(id)) fail(`behaviour ${id} is not in the brain`);
+    }
+
+    const roster0 = engine.storeRoster('2026-01-01');
+    const mk = (patch = {}) => {
+      const pet = engine.candidateToPet(roster0[0], { name: 'Check', owner: { id: 'o', name: 'O' } });
+      pet.traits = patch.traits || [];
+      pet.personality = patch.personality || 'bold';
+      pet.stage = patch.stage || 'adult';
+      pet.care.needs = { hunger: 80, thirst: 80, cleanliness: 80, energy: 80, happiness: 80, bond: 50 };
+      if (patch.needs) Object.assign(pet.care.needs, patch.needs);
+      pet.times.clockOffsetMs = 0;
+      if (patch.minuteOfDay != null) {
+        const d = new Date();
+        const nowMin = d.getHours() * 60 + d.getMinutes();
+        let delta = patch.minuteOfDay - nowMin;
+        if (delta > 720) delta -= 1440;
+        if (delta < -720) delta += 1440;
+        pet.times.clockOffsetMs = delta * 60000;
+      }
+      return pet;
+    };
+    const topOf = (w) => behaviour.BEHAVIOUR_IDS.reduce((a, id) => (w[id] > w[a] ? id : a), behaviour.BEHAVIOUR_IDS[0]);
+
+    const hungryBold = mk({ personality: 'bold', needs: { hunger: 12 }, minuteOfDay: 600 });
+    const tiredShy = mk({ personality: 'shy', stage: 'newborn', needs: { energy: 12, happiness: 40 }, minuteOfDay: 180 });
+    const wA = behaviour.behaviourWeights(hungryBold);
+    const wB = behaviour.behaviourWeights(tiredShy);
+    for (const id of behaviour.BEHAVIOUR_IDS) {
+      if (!Number.isFinite(wA[id]) || !Number.isFinite(wB[id])) fail(`weight ${id} is not a finite number`);
+      if (!(wA[id] > 0)) fail(`weight ${id} is not positive for a hungry bold pet`);
+    }
+    if (topOf(wA) !== 'nudge') fail(`a hungry bold adult should most want a nudge, got ${topOf(wA)}`);
+    if (topOf(wB) !== 'doze') fail(`a tired shy newborn at night should most want to doze, got ${topOf(wB)}`);
+
+    /* time of day: the same pet dozes more at night than mid-morning */
+    const dayPet = mk({ personality: 'calm', minuteOfDay: 600 });
+    const nightPet = mk({ personality: 'calm', minuteOfDay: 180 });
+    const wDay = behaviour.behaviourWeights(dayPet);
+    const wNight = behaviour.behaviourWeights(nightPet);
+    if (!(wNight.doze > wDay.doze)) fail('night does not push a calm pet toward dozing');
+    if (!(wDay.wander > wNight.wander)) fail('day does not make wandering more likely than night');
+
+    /* stage: a newborn follows more than an adult, an adult wanders more */
+    const nb = mk({ personality: 'curious', stage: 'newborn', minuteOfDay: 600 });
+    const ad = mk({ personality: 'curious', stage: 'adult', minuteOfDay: 600 });
+    const wNb = behaviour.behaviourWeights(nb);
+    const wAd = behaviour.behaviourWeights(ad);
+    if (!(wNb.follow / wNb.wander > wAd.follow / wAd.wander)) fail('newborn does not follow more than an adult');
+
+    /* a finger on the floor is the strongest lure there is */
+    const lure = behaviour.behaviourWeights(hungryBold, { ...behaviour.behaviourEnv(hungryBold), finger: true });
+    if (!(lure.follow > wA.follow)) fail('a finger does not raise the wish to follow');
+
+    /* choosing never repeats the avoided behaviour and can pick more than one */
+    const seen = new Set();
+    for (let i = 0; i < 80; i++) {
+      const c = behaviour.chooseBehaviour(hungryBold, { avoid: 'nudge' });
+      if (!behaviour.BEHAVIOUR_IDS.includes(c.id)) fail('chooseBehaviour returned an unknown id');
+      if (c.id === 'nudge') fail('chooseBehaviour repeated the avoided behaviour');
+      seen.add(c.id);
+    }
+    if (seen.size < 2) fail('chooseBehaviour only ever picks a single mannerism');
+
+    for (const id of behaviour.BEHAVIOUR_IDS) {
+      const ms = behaviour.behaviourDuration(dayPet, id, () => 0.5);
+      if (!Number.isFinite(ms) || ms < 2000 || ms > 90000) fail(`duration for ${id} is out of range (${ms})`);
+    }
+
+    /* the brain keeps itself inside the room across many choices */
+    const pet = mk({ personality: 'curious', needs: { hunger: 20 }, minuteOfDay: 540 });
+    const brain = behaviour.brainFor(pet);
+    let last = Date.now();
+    for (let i = 0; i < 900; i++) {
+      last += 50;
+      const res = behaviour.stepBrain(pet, brain, last, 50, {});
+      if (!res || !behaviour.BEHAVIOUR_IDS.includes(res.state)) fail('stepBrain returned an unknown behaviour');
+      if (brain.x < -1 || brain.x > 1) fail('brain.x left the room');
+      if (!['left', 'right', 'front'].includes(res.facing)) fail('brain.facing is unknown');
+    }
+
+    /* wandering really walks the pet to its spot, and it faces that way */
+    const wpet = mk({ personality: 'gentle', needs: { hunger: 70 }, minuteOfDay: 600 });
+    const wbrain = behaviour.brainFor(wpet);
+    wbrain.state = 'wander';
+    wbrain.until = Date.now() + 60000;
+    wbrain.x = -0.2;
+    wbrain.targetX = 0.5;
+    let wlast = Date.now();
+    let facedRight = false;
+    for (let i = 0; i < 80; i++) {
+      wlast += 50;
+      const r = behaviour.stepBrain(wpet, wbrain, wlast, 50, {});
+      if (r.facing === 'right') facedRight = true;
+    }
+    if (!(Math.abs(wbrain.x - 0.5) < 0.05)) fail(`wandering did not reach the spot (x=${wbrain.x.toFixed(2)})`);
+    if (!facedRight) fail('the pet did not face the way it was walking');
+
+    /* following a finger moves the target with the finger */
+    const fpet = mk({ personality: 'eager', needs: { hunger: 70 }, minuteOfDay: 600 });
+    const fbrain = behaviour.brainFor(fpet);
+    fbrain.state = 'follow';
+    fbrain.until = Date.now() + 60000;
+    fbrain.x = 0;
+    for (let i = 0; i < 40; i++) {
+      behaviour.stepBrain(fpet, fbrain, Date.now() + i * 16, 16, { fingerActive: true, fingerX: 0.6, fingerAt: Date.now() });
+    }
+    if (!(fbrain.x > 0.2)) fail('the brain did not follow a finger to the right');
+    if (fbrain.targetX !== 0.6) fail('the finger target was not taken');
+
+    /* a sleeping pet dozes and nothing else */
+    const sleepy = mk({ personality: 'bold', minuteOfDay: 600 });
+    sleepy.care.asleepUntil = engine.petNow(sleepy) + 600000;
+    const sb = behaviour.brainFor(sleepy);
+    const sres = behaviour.stepBrain(sleepy, sb, Date.now() + 100000, 16, {});
+    if (sres.state !== 'doze') fail(`an asleep pet should doze, got ${sres.state}`);
+    if (!behaviour.behaviourLine(sleepy, 'doze') || behaviour.behaviourLine(sleepy, 'doze').length < 8) fail('behaviourLine gave no useful line for doze');
+
+    /* lying together forces the quiet mannerism */
+    const cpet = mk({ personality: 'playful', minuteOfDay: 600 });
+    cpet.care.cozyUntil = engine.petNow(cpet) + 600000;
+    const cb = behaviour.brainFor(cpet);
+    const cres = behaviour.stepBrain(cpet, cb, Date.now() + 1000, 16, { cozy: true });
+    if (cres.state !== 'doze') fail(`lying together should settle into doze, got ${cres.state}`);
+  } catch (e) {
+    fail('behaviour brain threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('idle brain chooses mannerisms by mood, stage, personality and time');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);

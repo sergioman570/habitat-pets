@@ -12,9 +12,10 @@ import { sfx, haptic } from './audio.js';
 import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, SCENES, SEASONS, TRICKS, SPEECH, GAMES, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, SPEECH, GAMES, pick,
 } from './roster.js';
 import * as E from './engine.js';
+import * as B from './behaviour.js';
 import * as S from './store.js';
 
 /* ---------------------------------------------------------------- bits */
@@ -70,25 +71,44 @@ export function homeScreen(ctx) {
   const scruff = E.scruffiness(pet);
   const dirt = E.dirtyLevel(pet);
   const greet = E.greetingFor(pet, phase);
+  const brain = B.ensureBehaviour(pet);
+  const behaviour = brain.state || 'watch';
+  const cozy = E.isCozy(pet);
+  const cozyLeft = cozy ? E.formatDuration(pet.care.cozyUntil - E.petNow(pet)) : '';
 
   const html = `
   <div class="home">
     ${E.isDemoClock(pet) ? `<div class="banner banner--demo" style="margin-bottom:10px">${icon('info')}<div><b>Demo clock is on.</b> This pet's clock is ${E.formatDuration(Math.abs(pet.times.clockOffsetMs))} ${pet.times.clockOffsetMs > 0 ? 'ahead of' : 'behind'} the real one, so growth and needs run faster. Turn it off in Settings.</div></div>` : ''}
+    ${cozy ? `<div class="card pad cozy-card" style="margin-bottom:12px">
+      <div class="row row--between">
+        <div class="row" style="gap:10px">
+          <div class="cozy-card__ic">${icon('moon')}</div>
+          <div>
+            <div style="font-weight:700;font-size:14px">Lying down together</div>
+            <div class="tiny faint" id="cozy-left">${esc(cozyLeft)} of quiet on the floor. Nothing is needed from you.</div>
+          </div>
+        </div>
+        <button class="btn btn--ghost btn--sm" data-act="getup">Get up</button>
+      </div>
+    </div>` : ''}
     <div class="pet-hero">
       <div class="stage" id="stage" style="aspect-ratio:400/260">
         ${sceneSVG(pet.home?.scene || 'home', phase)}
-        <div class="pet-wrap mood-${mood}" id="pet-wrap"
-             style="position:absolute;left:50%;bottom:2%;width:52%;transform:translateX(-50%);z-index:2">
-          ${petSVG(breedById(pet.breed), {
-            stageId: pet.stage,
-            mood,
-            sleeping: pet.care.asleepUntil && E.petNow(pet) < pet.care.asleepUntil,
-            accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
-            scruffy: scruff,
-            dirt,
-            label: pet.name,
-          })}
+        <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
+             style="position:absolute;left:50%;bottom:2%;width:52%;z-index:2">
+          <div class="pet-turn">
+            ${petSVG(breedById(pet.breed), {
+              stageId: pet.stage,
+              mood,
+              sleeping: pet.care.asleepUntil && E.petNow(pet) < pet.care.asleepUntil,
+              accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
+              scruffy: scruff,
+              dirt,
+              label: pet.name,
+            })}
+          </div>
         </div>
+        <div class="sr-only" id="pet-doing" aria-live="polite"></div>
         <div class="pet-hero__name">
           <span>${esc(pet.name)}</span>
           ${stageChip(pet)}
@@ -133,9 +153,11 @@ export function homeScreen(ctx) {
       ${careButton('adventure', 'map', 'Adventure', false)}
     </div>
 
-    <div class="row" style="gap:8px;margin-top:10px">
-      <button class="btn btn--ghost btn--sm grow" data-act="pet">${icon('hand')} Pet ${esc(pet.name)}</button>
-      <button class="btn btn--ghost btn--sm" data-act="scenes">${icon('leaf')} Scenes</button>
+    <div class="row wrap" style="gap:6px;margin-top:10px">
+      <button class="btn btn--ghost btn--sm grow" data-act="pet">${icon('hand')} Pet</button>
+      <button class="btn btn--ghost btn--sm grow" data-act="walk">${icon('walk')} Walk</button>
+      <button class="btn btn--ghost btn--sm grow" data-act="lie">${icon('bed')} Lie</button>
+      <button class="btn btn--ghost btn--sm" data-act="scenes" aria-label="Scenes">${icon('leaf')} Scenes</button>
     </div>
 
     ${adventureSummary(pet)}
@@ -258,6 +280,126 @@ function mountHome(root, ctx) {
   });
   root.querySelector('[data-act="scenes"]')?.addEventListener('click', () => openScenePicker(ctx));
   root.querySelector('[data-act="collect"]')?.addEventListener('click', () => collectAdventure(root, ctx));
+  root.querySelector('[data-act="walk"]')?.addEventListener('click', () => openWalk(ctx));
+  root.querySelector('[data-act="lie"]')?.addEventListener('click', () => toggleLie(root, ctx));
+  root.querySelector('[data-act="getup"]')?.addEventListener('click', () => {
+    E.careGetUp(pet);
+    sfx('tap');
+    ctx.save();
+    ctx.rerenderSoft();
+  });
+  const stageEl = root.querySelector('#stage');
+  if (stageEl && wrap) mountBrain(root, ctx, stageEl, wrap);
+}
+
+function toggleLie(root, ctx) {
+  const { pet } = ctx;
+  if (E.isCozy(pet)) {
+    E.careGetUp(pet);
+    sfx('page');
+  } else {
+    E.careLie(pet);
+    sfx('sleep');
+    haptic('light');
+    petNotice(pet, pick(SPEECH.cozy), { mood: 'care' });
+  }
+  ctx.save();
+  ctx.rerenderSoft();
+}
+
+/* ------------------------------------------------------------ the idle brain in the room */
+
+function mountBrain(root, ctx, stage, wrap) {
+  const { pet } = ctx;
+  const brain = B.brainFor(pet);
+  const bubble = root.querySelector('#pet-bubble');
+  const doing = root.querySelector('#pet-doing');
+  if (doing) doing.textContent = `${pet.name} is ${B.behaviourLabel(brain.state)}.`;
+
+  /* a finger dragged across the room is something the pet can choose to follow */
+  const setFinger = (e) => {
+    const r = stage.getBoundingClientRect();
+    if (!r.width) return;
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    brain.fingerTarget = Math.max(-0.88, Math.min(0.88, nx));
+    brain.fingerAt = Date.now();
+  };
+  stage.addEventListener('pointermove', setFinger);
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#pet-wrap')) return;
+    setFinger(e);
+  });
+
+  let last = performance.now();
+  let lastZzz = 0;
+  let lastCozy = 0;
+
+  const step = (t) => {
+    if (!document.body.contains(wrap) || !document.body.contains(stage)) return;
+    const dt = Math.min(120, t - last);
+    last = t;
+    const now = Date.now();
+    const fingerActive = brain.fingerAt != null && (now - brain.fingerAt) < 2000;
+    let res;
+    try {
+      res = B.stepBrain(pet, brain, now, dt, {
+        fingerActive,
+        fingerX: brain.fingerTarget,
+        fingerAt: brain.fingerAt,
+        cozy: E.isCozy(pet),
+      });
+    } catch (err) {
+      console.error('brain step failed', err);
+      return;
+    }
+
+    /* move the pet to its spot, never past the edges of the room */
+    const gap = Math.max(0, (stage.clientWidth - wrap.offsetWidth) / 2 - 4);
+    wrap.style.setProperty('--pet-x', `${Math.round((brain.x || 0) * gap)}px`);
+    if (wrap.dataset.behaviour !== brain.state) wrap.dataset.behaviour = brain.state;
+    const facing = brain.facing === 'left' ? 'left' : brain.facing === 'right' ? 'right' : 'front';
+    if (wrap.dataset.facing !== facing) wrap.dataset.facing = facing;
+
+    if (res.entered) {
+      const line = B.behaviourLine(pet, res.entered);
+      if (bubble && document.body.contains(bubble)) {
+        bubble.textContent = line;
+        bubble.style.animation = 'none';
+        void bubble.offsetWidth;
+        bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+      }
+      if (doing) doing.textContent = `${pet.name} is ${B.behaviourLabel(res.entered)}.`;
+    }
+
+    /* a small zzz that drifts off the pet while it dozes */
+    if (brain.state === 'doze' && t - lastZzz > 2400) {
+      lastZzz = t;
+      const sr = stage.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      if (wr.width && sr.width) {
+        const z = el(`<div class="fx-zzz" style="left:${Math.round(wr.left - sr.left + wr.width * 0.72)}px;top:${Math.round(wr.top - sr.top + wr.height * 0.16)}px">z</div>`);
+        stage.appendChild(z);
+        setTimeout(() => z.remove(), 1750);
+      }
+    }
+
+    /* the lying-together countdown is honest about how long is left */
+    if (now - lastCozy > 1000) {
+      lastCozy = now;
+      const left = root.querySelector('#cozy-left');
+      if (left) {
+        if (E.isCozy(pet)) {
+          left.textContent = `${E.formatDuration(pet.care.cozyUntil - E.petNow(pet))} of quiet on the floor. Nothing is needed from you.`;
+        } else {
+          ctx.rerenderSoft();
+          return;
+        }
+      }
+    }
+
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 function fxAt(root, x, y, glyph, cls = 'fx-heart') {
@@ -288,7 +430,7 @@ function doPetting(root, ctx, e) {
   // switching moods live
   const moodWrap = root.querySelector('#pet-wrap');
   if (moodWrap) {
-    moodWrap.className = `pet-wrap mood-${E.overallMood(pet)}` + (wrap?.classList.contains('is-petted') ? ' is-petted' : '');
+    moodWrap.className = `pet-wrap mood-${E.overallMood(pet)}${moodWrap.classList.contains('is-cozy') ? ' is-cozy' : ''}${moodWrap.classList.contains('is-petted') ? ' is-petted' : ''}`;
   }
 }
 
@@ -652,7 +794,7 @@ function openAdoptSheet(cand, ctx) {
       const actions = document.querySelector('.modal__actions');
       if (actions) {
         actions.innerHTML = '';
-        const b = el('<button class="btn btn--primary" type="button">Adopt</button>');
+        const b = el('<button class="btn btn--primary" type="button">Bring them home</button>');
         actions.appendChild(b);
         b.addEventListener('click', () => {
           const name = (input.value || '').trim();
@@ -671,9 +813,41 @@ function doAdopt(cand, name, ctx) {
   closeSheet();
   sfx('ribbon');
   confetti(22);
-  toast(`<b>${esc(name)}</b> is yours. ${esc(cand.quirk)}`, { kind: 'good', ms: 5200 });
+  E.pushJournal(pet, 'home', `Came home for the first time and had a look round the room.`);
   ctx.selectPet(pet.id);
   ctx.go('home');
+
+  /* bringing them home is the moment it becomes real: show the room they
+     have just arrived in, and the three things that matter from here */
+  const breed = breedById(cand.breedId);
+  const quirkLine = pet.quirk ? `${name} ${pet.quirk}.` : `${name} has their own way of doing things.`;
+  openSheet({
+    title: `Welcome home, ${name}`,
+    sub: quirkLine,
+    body: `
+      <div class="stage" style="aspect-ratio:400/260;margin-bottom:14px">
+        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet))}
+        <div style="position:absolute;left:50%;bottom:3%;width:44%;transform:translateX(-50%)">
+          ${petSVG(breed, { stageId: pet.stage, mood: 'happy', label: name })}
+        </div>
+      </div>
+      <div class="stack" style="gap:8px">
+        <div class="listrow" style="pointer-events:none">
+          <div class="listrow__ic">${icon('clock')}</div>
+          <div class="grow"><div class="listrow__t">Needs drift on the real clock</div><div class="listrow__s">Feed, water and rest when the meters fall. Nothing ever dies, and nothing is ever lost.</div></div>
+        </div>
+        <div class="listrow" style="pointer-events:none">
+          <div class="listrow__ic">${icon('heart')}</div>
+          <div class="grow"><div class="listrow__t">They remember you</div><div class="listrow__s">Pet them, lie down together, walk them, play and train. They will learn you specifically.</div></div>
+        </div>
+        <div class="listrow" style="pointer-events:none">
+          <div class="listrow__ic">${icon('sparkle')}</div>
+          <div class="grow"><div class="listrow__t">They grow on real time</div><div class="listrow__s">Newborn, young, adult. They choose their own mannerisms while you watch.</div></div>
+        </div>
+      </div>`,
+    actions: [{ label: 'Settle in', variant: 'primary' }],
+  });
+  ctx.rerenderSoft();
 }
 
 /* ---------------------------------------------------------------- CONTESTS */
@@ -876,6 +1050,288 @@ function collectAdventure(root, ctx) {
       <div class="tiny faint" style="margin-top:16px">${esc(res.petLine)}</div>`,
   });
   ctx.rerenderSoft();
+}
+
+/* ---------------------------------------------------------------- WALK */
+
+function walkSceneSVG(phase) {
+  const night = phase === 'night';
+  const dusk = phase === 'dusk';
+  const dawn = phase === 'dawn';
+  const skyTop = night ? '#2c3c55' : dusk ? '#e8b7a0' : dawn ? '#f6d9c0' : '#cfe3ec';
+  const skyBot = night ? '#4a5a72' : dusk ? '#f3d8b8' : dawn ? '#f9ead6' : '#e9eddb';
+  const wall = night ? '#3b4058' : dusk ? '#b58b7a' : dawn ? '#c9b8a4' : '#e6d8be';
+  const roof = night ? '#2a2f44' : dusk ? '#8a5f52' : '#a3764a';
+  const ground = night ? '#4a4b58' : '#c9bfa6';
+  const grass = night ? '#3d5a44' : '#9fbe7c';
+  const winCol = night ? '#f5d98a' : dusk ? '#ffe0a8' : '#cfe3ec';
+  let stars = '';
+  if (night) {
+    for (let i = 0; i < 18; i++) {
+      stars += `<circle cx="${(i * 67 + 23) % 400}" cy="${(i * 29 + 11) % 96}" r="1.4" fill="#fdf8e8" opacity="0.7"/>`;
+    }
+  }
+  const sun = night
+    ? `<circle cx="336" cy="42" r="16" fill="#f2ecd8" opacity="0.92"/><circle cx="329" cy="37" r="15" fill="${skyTop}"/>`
+    : `<circle cx="336" cy="${dusk ? 150 : 52}" r="18" fill="${dusk ? '#e08f5c' : '#f7d98a'}" opacity="0.85"/>`;
+  return `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="walkSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${skyTop}"/><stop offset="100%" stop-color="${skyBot}"/>
+      </linearGradient>
+    </defs>
+    <rect width="400" height="240" fill="url(#walkSky)"/>
+    ${stars}
+    ${sun}
+    <!-- houses along the way -->
+    <g>
+      <rect x="0" y="112" width="70" height="70" fill="${wall}"/>
+      <path d="M-6 112 35 84 76 112Z" fill="${roof}"/>
+      <rect x="18" y="128" width="16" height="18" rx="2" fill="${winCol}" opacity="0.85"/>
+      <rect x="74" y="126" width="84" height="56" fill="${wall}"/>
+      <path d="M68 126 116 96 164 126Z" fill="${roof}"/>
+      <rect x="94" y="140" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <rect x="122" y="140" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <rect x="176" y="118" width="78" height="64" fill="${wall}"/>
+      <path d="M170 118 215 88 260 118Z" fill="${roof}"/>
+      <rect x="196" y="134" width="16" height="18" rx="2" fill="${winCol}" opacity="0.85"/>
+      <rect x="268" y="130" width="90" height="52" fill="${wall}"/>
+      <path d="M262 130 313 100 364 130Z" fill="${roof}"/>
+      <rect x="290" y="144" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <rect x="322" y="144" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <!-- trees -->
+      <path d="M54 122v-22" stroke="${night ? '#4a3b2e' : '#8a6a4a'}" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="54" cy="92" r="18" fill="${grass}"/>
+      <path d="M376 138v-24" stroke="${night ? '#4a3b2e' : '#8a6a4a'}" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="376" cy="106" r="20" fill="${grass}"/>
+    </g>
+    <!-- verge and pavement -->
+    <rect y="168" width="400" height="16" fill="${grass}"/>
+    <rect y="184" width="400" height="56" fill="${ground}"/>
+    <path d="M0 184h400" stroke="${night ? '#2f3040' : '#b3a98f'}" stroke-width="2"/>
+    <path d="M0 196h400M0 212h400" stroke="${night ? '#414254' : '#b9af95'}" stroke-width="1" opacity="0.55"/>
+    <!-- the path the two of you trace together -->
+    <path d="M24 222 H376" stroke="${night ? '#f2ecd8' : '#fffaf1'}" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 12" opacity="0.85"/>
+    <!-- lamp post -->
+    <g>
+      <path d="M380 186v-54" stroke="${night ? '#5a5d72' : '#6f6a5c'}" stroke-width="5" stroke-linecap="round"/>
+      <path d="M368 132h24l-4 -10h-16Z" fill="${night ? '#ffe6a8' : '#9aa3a9'}" opacity="0.9"/>
+      ${night ? `<circle cx="380" cy="136" r="26" fill="#ffd489" opacity="0.16"/>` : ''}
+    </g>
+  </svg>`;
+}
+
+export function openWalk(ctx) {
+  const { pet } = ctx;
+  if (!pet) return;
+  openSheet({
+    title: `Walk with ${pet.name}`,
+    sub: pet.care.needs.energy < 25 ? 'They are tired. A short one is still a walk.' : 'Pick a way round. You walk it together, right now.',
+    body: `<div class="stack">${WALK_ROUTES.map((r) => `<button class="listrow" data-route="${r.id}">
+      <div class="listrow__ic">${icon('walk')}</div>
+      <div class="grow"><div class="listrow__t">${esc(r.name)}</div><div class="listrow__s">${esc(r.blurb)} \u00b7 about ${r.minutes} min</div></div>
+      ${icon('chev', 'listrow__chev')}
+    </button>`).join('')}</div>
+    <div class="tiny faint" style="margin-top:12px;line-height:1.6">A walk is hands-on: slide a finger along the path and ${esc(pet.name)} walks with it. There is no timer and no penalty if you stop early.</div>`,
+    onMount: (body) => {
+      body.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => {
+        const route = WALK_ROUTES.find((r) => r.id === b.dataset.route);
+        if (!route) return;
+        closeSheet();
+        startWalk(ctx, route);
+      }));
+    },
+  });
+}
+
+let walkCleanup = null;
+
+function closeWalk() {
+  if (walkCleanup) {
+    try { walkCleanup(); } catch (e) {}
+    walkCleanup = null;
+  }
+}
+
+function startWalk(ctx, route) {
+  const { pet } = ctx;
+  if (!pet) return;
+  closeWalk();
+  const phase = phaseFor(pet);
+  const breed = breedById(pet.breed);
+  const host = el(`<div class="walk-host" id="walk-host" role="dialog" aria-modal="true" aria-label="Walking with ${esc(pet.name)}">
+    <div class="walk-top">
+      <button class="btn btn--icon btn--ghost btn--sm" id="walk-x" aria-label="Leave the walk">${icon('x')}</button>
+      <div class="grow">
+        <div class="walk-title">Walking with ${esc(pet.name)}</div>
+        <div class="walk-sub">${esc(route.name)} \u00b7 ${esc(route.blurb)}</div>
+      </div>
+    </div>
+    <div class="walk-stage" id="walk-stage">
+      ${walkSceneSVG(phase)}
+      <div class="walk-pet" id="walk-pet">${petSVG(breed, {
+        stageId: pet.stage, mood: 'happy',
+        accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
+        label: pet.name,
+      })}</div>
+      <div class="walk-say" id="walk-say"></div>
+      <div class="walk-touch" id="walk-touch" hidden></div>
+    </div>
+    <div class="walk-panel">
+      <div class="row row--between tiny faint" style="margin-bottom:6px"><span id="walk-pct">0%</span><span>${esc(route.name)}</span></div>
+      <div class="meter__track" style="height:8px"><div class="meter__fill" id="walk-fill" style="width:0%;background:var(--sage)"></div></div>
+      <div class="walk-tip" id="walk-tip">Slide a finger along the path and ${esc(pet.name)} will walk with it.</div>
+      <div class="walk-finds" id="walk-finds"></div>
+      <button class="btn btn--primary btn--block" id="walk-home" hidden>Head home</button>
+    </div>
+  </div>`);
+  document.body.appendChild(host);
+  document.body.style.overflow = 'hidden';
+
+  const st = host.querySelector('#walk-stage');
+  const petEl = host.querySelector('#walk-pet');
+  const pctEl = host.querySelector('#walk-pct');
+  const fillEl = host.querySelector('#walk-fill');
+  const tipEl = host.querySelector('#walk-tip');
+  const findsEl = host.querySelector('#walk-finds');
+  const sayEl = host.querySelector('#walk-say');
+  const homeBtn = host.querySelector('#walk-home');
+  const touchEl = host.querySelector('#walk-touch');
+
+  const state = { x: 0.1, targetX: 0.1, progress: 0, done: false, finds: [], stopIdx: 0, dragging: false };
+  const STOPS = [28, 58, 86];
+  const LAPS = 2.5;
+
+  const showSay = (text) => {
+    sayEl.textContent = text;
+    sayEl.style.animation = 'none';
+    void sayEl.offsetWidth;
+    sayEl.style.animation = 'bubble-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+  };
+
+  const pointerToX = (clientX) => {
+    const r = st.getBoundingClientRect();
+    if (!r.width) return state.targetX;
+    const nx = (clientX - r.left) / r.width;
+    return Math.max(0.08, Math.min(0.92, nx));
+  };
+
+  const addFind = (find) => {
+    state.finds.push(find);
+    findsEl.appendChild(el(`<span class="chip chip--sun">${esc(find)}</span>`));
+    sfx('tap');
+    haptic('light');
+    toast(`<b>${esc(pet.name)}</b> found ${esc(find)}.`, { kind: 'adventure', ms: 3600 });
+  };
+
+  const finish = () => {
+    state.done = true;
+    state.dragging = false;
+    touchEl.hidden = true;
+    tipEl.textContent = 'That is the whole way round. Head home when you are ready.';
+    homeBtn.hidden = false;
+    sfx('levelup');
+    showSay('We went all the way round. I am extremely pleased with myself.');
+  };
+
+  const onDown = (e) => {
+    if (state.done) return;
+    state.dragging = true;
+    const nx = pointerToX(e.clientX);
+    state.targetX = nx;
+    touchEl.hidden = false;
+    touchEl.style.left = `${nx * 100}%`;
+    try { st.setPointerCapture(e.pointerId); } catch (err) {}
+  };
+  const onMove = (e) => {
+    if (state.done || !state.dragging) return;
+    const nx = pointerToX(e.clientX);
+    state.targetX = nx;
+    touchEl.style.left = `${nx * 100}%`;
+  };
+  const onUp = (e) => {
+    state.dragging = false;
+    touchEl.hidden = true;
+    try { st.releasePointerCapture(e.pointerId); } catch (err) {}
+  };
+  st.addEventListener('pointerdown', onDown);
+  st.addEventListener('pointermove', onMove);
+  st.addEventListener('pointerup', onUp);
+  st.addEventListener('pointercancel', onUp);
+
+  let last = performance.now();
+  let raf = 0;
+  const step = (t) => {
+    if (!document.body.contains(host)) return;
+    const dt = Math.min(100, t - last);
+    last = t;
+    if (!state.done) {
+      const dx = state.targetX - state.x;
+      const maxStep = 0.95 * (dt / 1000);
+      const prev = state.x;
+      state.x += Math.max(-maxStep, Math.min(maxStep, dx));
+      const forward = Math.max(0, state.x - prev);
+      if (forward > 0) {
+        state.progress = Math.min(100, state.progress + (forward / (LAPS * 0.84)) * 100);
+      }
+      petEl.style.left = `${Math.round(state.x * 100)}%`;
+      pctEl.textContent = `${Math.round(state.progress)}%`;
+      fillEl.style.width = `${state.progress}%`;
+
+      /* the pet pauses at each interesting thing on the way, one at a time */
+      if (state.stopIdx < STOPS.length && state.progress >= STOPS[state.stopIdx]) {
+        const find = route.finds[state.stopIdx % route.finds.length];
+        const stopLine = route.stops[state.stopIdx % route.stops.length];
+        state.stopIdx++;
+        addFind(find);
+        showSay(`${stopLine[0].toUpperCase()}${stopLine.slice(1)}. Found ${find}.`);
+      }
+      if (state.progress >= 100 && state.stopIdx >= STOPS.length) finish();
+    }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+
+  const leave = (rerender) => {
+    cancelAnimationFrame(raf);
+    closeWalk();
+    try { host.remove(); } catch (e) {}
+    document.body.style.overflow = '';
+    if (rerender) {
+      sfx('page');
+      ctx.rerenderSoft();
+    }
+  };
+
+  walkCleanup = () => {
+    cancelAnimationFrame(raf);
+    if (document.body.contains(host)) host.remove();
+    document.body.style.overflow = '';
+  };
+
+  host.querySelector('#walk-x').addEventListener('click', () => leave(true));
+
+  homeBtn.addEventListener('click', () => {
+    const res = E.careWalk(pet, { routeId: route.id, finds: state.finds });
+    ctx.save();
+    leave(false);
+    sfx('happy');
+    haptic('light');
+    openSheet({
+      title: 'Home again',
+      sub: `${esc(pet.name)} is back from ${esc(route.name)}.`,
+      body: `
+        <div class="row" style="gap:8px;justify-content:center;margin-bottom:6px">
+          <span class="chip chip--sage">+16 happy</span>
+          <span class="chip chip--rose">+3 bond</span>
+          <span class="chip">tired and muddy</span>
+        </div>
+        ${state.finds.length ? `<div class="section-title" style="margin:12px 2px 6px">Brought back</div>
+        <div class="row wrap" style="gap:6px">${state.finds.map((f) => chip(f, 'sun')).join('')}</div>` : ''}
+        <div class="tiny faint" style="margin-top:12px;line-height:1.6">${esc(res.text)} They will want a drink and a rest. Nothing about a walk is ever a penalty.</div>`,
+    });
+    ctx.rerenderSoft();
+  });
 }
 
 /* ---------------------------------------------------------------- BOOK */
@@ -1373,6 +1829,29 @@ export function petProfileScreen(ctx) {
         <div class="meter__track" style="height:8px"><div class="meter__fill" style="width:${bond.value}%;background:linear-gradient(90deg,#d9758a,#e8a0a8)"></div></div>
       </div>
 
+      <div class="section-title">Growing up</div>
+      <div class="card pad">
+        <div class="tiny faint" style="margin-bottom:8px">Life stages run on the real clock. They stay the same pet as they grow, and nothing rushes them.</div>
+        <div class="growth">
+          ${STAGE_ORDER.map((sid) => {
+            const at = (pet.times?.stageEnteredAt || {})[sid] || null;
+            const isNow = pet.stage === sid;
+            const orderNow = STAGE_ORDER.indexOf(pet.stage);
+            const orderThis = STAGE_ORDER.indexOf(sid);
+            const reached = !!at || isNow;
+            const ahead = orderThis > orderNow;
+            return `<div class="growth-row ${isNow ? 'is-now' : ''} ${reached ? 'is-reached' : ''} ${ahead ? 'is-ahead' : ''}">
+              <div class="growth-row__av">${reached ? petHeadSVG(breed, { stageId: sid, mood: isNow ? 'happy' : 'content' }) : ''}</div>
+              <div class="grow">
+                <div style="font-weight:650;font-size:13.5px">${esc(STAGES[sid].label)}</div>
+                <div class="tiny faint">${esc(STAGES[sid].blurb)}</div>
+              </div>
+              <div class="tiny faint mono">${isNow ? 'now' : at ? fmtDate(at) : ahead ? 'ahead' : '\u2014'}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
       <div class="section-title">Who they are</div>
       <div class="card pad">
         <dl class="kv">
@@ -1458,7 +1937,10 @@ export function signInScreen(ctx) {
     html: `
       <div class="center" style="padding:22px 0 14px">
         <div style="font-family:var(--font-display);font-size:30px;letter-spacing:-0.02em">Habitat Pets</div>
-        <div class="tiny faint" style="margin-top:6px;max-width:300px;margin-left:auto;margin-right:auto;line-height:1.55">Adopt one pet. Learn their face, their moods, their particular way of asking for things.</div>
+        <div style="width:110px;height:110px;margin:12px auto 8px;border-radius:50%;overflow:hidden;background:var(--cream-deep)">
+          ${petHeadSVG(breedById('labrador'), { mood: 'happy' })}
+        </div>
+        <div class="tiny faint" style="margin-top:6px;max-width:300px;margin-left:auto;margin-right:auto;line-height:1.55">Hi! I'm a Labrador. See how my tail wags when I'm excited? My needs drift with the real clock — if you step away I'll get hungry and a little scruffy, but I'll never be lost. A meal or a brush and I'm right as rain.</div>
       </div>
 
       <div class="card pad">

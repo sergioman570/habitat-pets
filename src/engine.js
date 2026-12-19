@@ -7,7 +7,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, TRAIT_KEYS,
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS,
-  SCENES, SEASONS, TRICKS, SPEECH, pick,
+  SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -175,6 +175,7 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
       lastCareDay: null,
       timesFed: 0, timesWatered: 0, timesGroomed: 0, timesPlayed: 0, timesPetted: 0, timesTrained: 0,
       neglectPeak: 0,
+      cozyUntil: null,
     },
     lineage: { parents: [], grandparents: [], origin: 'adopted', siblings: [] },
     crossings: [{ at: t, direction: 'in', from: 'habitat-store', to: 'habitat-pets', note: 'Adopted from the Habitat pet store.' }],
@@ -185,17 +186,19 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     contest: Object.fromEntries(CONTEST_CLASSES.map((c) => [c.id, { rank: 0, xp: 0, entries: 0, best: 0, wins: 0 }])),
     adventure: null,
     adventuresDone: 0,
+    walkLog: [],
     journal: [{ at: t, kind: 'adopted', text: `Adopted from the Habitat pet store. Named ${name || 'Unnamed'}.` }],
     counters: {
       feeds: 0, waters: 0, brushes: 0, washes: 0, plays: 0, pets: 0, trains: 0,
       fetchWins: 0, findWins: 0, weaveWins: 0, contestWins: 0, contests: 0,
       adventures: 0, tricksLearned: 0, trickLevel2: 0, gardenVisits: 0,
       eveningContests: 0, showPlaces: 0, midnightVisits: 0, crossings: 1,
-      cozyMinutes: 0, daysCared: 0,
+      cozyMinutes: 0, daysCared: 0, walks: 0, lies: 0,
     },
     seasons: { active: null, completed: [], progress: {} },
     times: {
       createdAt: t,
+      homeAt: t,
       clockOffsetMs: 0,
       stageEnteredAt: { newborn: t, young: null, adult: null },
       lastGrowthCheck: t,
@@ -290,6 +293,7 @@ export function tick(pet, opts = {}) {
   const steps = Math.min(MAX_STEPS, Math.max(1, Math.ceil(elapsed / (12 * 60 * 1000))));
   const stepMs = elapsed / steps;
   let roughPeak = pet.samples?.neglectRun || 0;
+  let cozyMs = 0;
 
   for (let i = 0; i < steps; i++) {
     stepNeeds(pet, pet.care.needs, stepMs);
@@ -297,6 +301,14 @@ export function tick(pet, opts = {}) {
     const worst = Math.min(n.hunger, n.thirst, n.cleanliness, n.energy, n.happiness);
     const lonely = worst < 24;
     roughPeak = lonely ? roughPeak + stepMs : Math.max(0, roughPeak - stepMs * 1.6);
+    // cozy minutes: a stretch where nothing is wanted, or lying together right now
+    const stepT = last + (i + 1) * stepMs;
+    const lying = !!(pet.care.cozyUntil && stepT < pet.care.cozyUntil);
+    const comfortable = n.hunger >= 60 && n.thirst >= 60 && n.cleanliness >= 60 && n.energy >= 60 && n.happiness >= 60;
+    if (comfortable || lying) cozyMs += stepMs;
+  }
+  if (cozyMs > 0 && pet.counters) {
+    pet.counters.cozyMinutes = (pet.counters.cozyMinutes || 0) + cozyMs / 60000;
   }
 
   pet.samples = pet.samples || {};
@@ -478,6 +490,35 @@ export function carePet(pet) {
   pet.care.timesPetted++;
   markAction(pet, 'pet');
   return { text: 'Petted.' };
+}
+
+/* ------------------------------------------------------------ lying together */
+
+export function isCozy(pet) {
+  return !!(pet.care.cozyUntil && petNow(pet) < pet.care.cozyUntil);
+}
+
+export function careLie(pet) {
+  const t = petNow(pet);
+  pet.care.cozyUntil = t + 1000 * 60 * 8; // eight minutes of lying together
+  const n = pet.care.needs;
+  n.happiness = clamp(n.happiness + 5);
+  n.energy = clamp(n.energy + 3);
+  addBond(pet, 2.2);
+  pet.counters.lies = (pet.counters.lies || 0) + 1;
+  markAction(pet, 'lie');
+  pushJournal(pet, 'care', `Lay down beside ${pet.name}. The room went quiet.`);
+  return { text: `Lying down beside ${pet.name}.`, until: pet.care.cozyUntil };
+}
+
+export function careGetUp(pet) {
+  const was = isCozy(pet);
+  pet.care.cozyUntil = null;
+  if (was) {
+    addBond(pet, 0.6);
+    pushJournal(pet, 'care', `Got up again after lying beside ${pet.name}.`);
+  }
+  return { text: 'Up again.' };
 }
 
 /* play result from a mini game */
@@ -762,6 +803,26 @@ function adventureStory(pet, spot, finds) {
   return `${pickOne(openings)} ${pickOne(middles)} Brought back ${finds.join(' and ')}. ${pickOne(closes)}`;
 }
 
+/* ------------------------------------------------------------ walks */
+
+export function careWalk(pet, { routeId = 'block', finds = [] } = {}) {
+  const route = WALK_ROUTES.find((r) => r.id === routeId) || WALK_ROUTES[0];
+  const n = pet.care.needs;
+  n.happiness = clamp(n.happiness + 16);
+  n.energy = clamp(n.energy - 9);
+  n.cleanliness = clamp(n.cleanliness - 12);
+  n.hunger = clamp(n.hunger - 5);
+  n.thirst = clamp(n.thirst - 6);
+  addBond(pet, 3.2);
+  pet.counters.walks = (pet.counters.walks || 0) + 1;
+  pet.walkLog = pet.walkLog || [];
+  const kept = finds.filter(Boolean).slice(0, 6);
+  pet.walkLog.unshift({ at: petNow(pet), route: route.name, routeId: route.id, finds: kept, minutes: route.minutes });
+  if (pet.walkLog.length > 30) pet.walkLog.length = 30;
+  pushJournal(pet, 'walk', `Went for a walk: ${route.name}${kept.length ? `, and brought back ${kept.join(' and ')}` : ''}.`);
+  return { route, finds: kept, gain: 16 };
+}
+
 /* ------------------------------------------------------------ unlocks */
 
 export function unlockStatus(pet) {
@@ -908,6 +969,7 @@ export function exportPet(pet) {
   const clone = JSON.parse(JSON.stringify(pet));
   // strip transient UI-only fields
   delete clone.care.asleepUntil;
+  delete clone.care.cozyUntil;
   clone.care.lastTick = petNow(pet);
   clone.exportedAt = now();
   clone.format = RECORD_FORMAT;
@@ -957,6 +1019,8 @@ export function importPet(raw) {
   merged.crossings = Array.isArray(obj.crossings) ? obj.crossings.slice(0, 60) : base.crossings;
   merged.tricks = obj.tricks && typeof obj.tricks === 'object' ? obj.tricks : {};
   merged.unlocks = Array.isArray(obj.unlocks) ? obj.unlocks : [];
+  merged.walkLog = Array.isArray(obj.walkLog) ? obj.walkLog.slice(0, 30) : [];
+  merged.care.cozyUntil = null;
   merged.lineage = obj.lineage || { parents: [], grandparents: [], origin: 'imported' };
   if (!merged.lineage.parents) merged.lineage.parents = [];
   if (!merged.lineage.grandparents) merged.lineage.grandparents = [];

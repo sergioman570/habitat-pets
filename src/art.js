@@ -170,21 +170,21 @@ function earsFor(build, coat, opts = {}) {
       <path d="M 22 ${-24 - h} l 3 -5 M 25 ${-22 - h * 0.8} l 5 -3" stroke="${lighten(base, 0.55)}" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>`;
   }
 
-  // pointy / perky: upright triangles, rounded at the base
-  const h = 36 * k;
+  // pointy / perky — taller, clearly cat/dog ears with distinct inner
+  const h = 38 * k;
   return `
-    <path d="M -33 -18 C -34 -34 -28 ${-18 - h} -20 ${-20 - h * 0.86}
-      C -12 ${-22 - h * 0.5} -8 -26 -6 -20 C -10 -8 -20 -4 -30 -8 Z"
-      fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
-    <path d="M 33 -18 C 34 -34 28 ${-18 - h} 20 ${-20 - h * 0.86}
-      C 12 ${-22 - h * 0.5} 8 -26 6 -20 C 10 -8 20 -4 30 -8 Z"
-      fill="${base}" stroke="${edge}" stroke-width="1.3" stroke-linejoin="round"/>
-    <path d="M -27 -20 C -27 -30 -24 ${-14 - h * 0.78} -19 ${-16 - h * 0.7}
-      C -15 ${-18 - h * 0.4} -13 -22 -12 -19 C -15 -10 -21 -8 -26 -11 Z"
-      fill="${inner}" opacity="0.72"/>
-    <path d="M 27 -20 C 27 -30 24 ${-14 - h * 0.78} 19 ${-16 - h * 0.7}
-      C 15 ${-18 - h * 0.4} 13 -22 12 -19 C 15 -10 21 -8 26 -11 Z"
-      fill="${inner}" opacity="0.72"/>`;
+    <path d="M -34 -20 C -36 -40 -24 ${-22 - h} -16 ${-22 - h * 0.92}
+      C -8 ${-24 - h * 0.58} -4 -30 -2 -22 C -6 -8 -18 -4 -30 -8 Z"
+      fill="${base}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M 34 -20 C 36 -40 24 ${-22 - h} 16 ${-22 - h * 0.92}
+      C 8 ${-24 - h * 0.58} 4 -30 2 -22 C 6 -8 18 -4 30 -8 Z"
+      fill="${base}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M -28 -22 C -28 -34 -22 ${-16 - h * 0.8} -16 ${-18 - h * 0.74}
+      C -12 ${-20 - h * 0.46} -8 -26 -6 -22 C -10 -12 -18 -10 -24 -14 Z"
+      fill="${inner}" opacity="0.74"/>
+    <path d="M 28 -22 C 28 -34 22 ${-16 - h * 0.8} 16 ${-18 - h * 0.74}
+      C 12 ${-20 - h * 0.46} 8 -26 6 -22 C 10 -12 18 -10 24 -14 Z"
+      fill="${inner}" opacity="0.74"/>`;
 }
 
 /* ---------------------------------------------------------------- markings */
@@ -197,32 +197,36 @@ function headMarkings(marks, coat, clipId) {
   const dark = coat.mark || darken(coat.base, 0.3);
   const light = '#fffaf1';
   switch (marks) {
-    case 'blaze':
+    case 'blaze': {
+      // a proper tear-drop blaze that starts *inside* the skull
       return clipGroup(clipId, `
-        <path d="M -9 -40 Q 0 -46 9 -40 L 13 6 Q 0 18 -13 6 Z" fill="${light}" opacity="0.96"/>
-        <path d="M -6 -38 L 6 -38 L 8 4 Q 0 10 -8 4 Z" fill="#ffffff" opacity="0.5"/>`);
+        <path d="M 0 -34 C 7 -34 10 -26 9 -16 L 7 4 C 6 12 0 15 -6 11 L -8 2
+          C -10 -10 -7 -28 0 -34 Z" fill="${light}" opacity="0.95"/>`);
+    }
     case 'patch':
       return clipGroup(clipId, `
         <path d="M -42 -14 C -40 -36 -22 -44 -6 -40 C -2 -28 2 -16 -4 -6
-          C -16 -2 -32 -2 -42 -14 Z" fill="${dark}" opacity="0.92"/>`);
+          C -16 -2 -32 -2 -42 -14 Z" fill="${dark}" opacity="0.9"/>`);
     case 'mask':
       return clipGroup(clipId, `
         <path d="M -40 -4 C -36 -30 -16 -40 0 -40 C 16 -40 36 -30 40 -4
-          C 30 12 12 16 0 16 C -12 16 -30 12 -40 -4 Z" fill="${dark}" opacity="0.9"/>`);
+          C 30 12 12 16 0 16 C -12 16 -30 12 -40 -4 Z" fill="${dark}" opacity="0.85"/>`);
     case 'stripes':
       return clipGroup(clipId, `
-        <path d="M -7 -42 h 14 v 26 h -14 Z" fill="${dark}" opacity="0.55"/>
-        <path d="M -40 -16 q 8 -7 16 -2 M 40 -16 q -8 -7 -16 -2" stroke="${dark}" stroke-width="5" fill="none" opacity="0.55" stroke-linecap="round"/>
-        <path d="M -38 4 q 8 -5 14 0 M 38 4 q -8 -5 -14 0" stroke="${dark}" stroke-width="4.5" fill="none" opacity="0.5" stroke-linecap="round"/>`);
+        <path d="M -6 -40 h 12 v 22 h -12 Z" fill="${dark}" opacity="0.5"/>
+        <path d="M -40 -14 q 8 -8 16 -2 M 40 -14 q -8 -8 -16 -2" stroke="${dark}" stroke-width="5" fill="none" opacity="0.5" stroke-linecap="round"/>
+        <path d="M -38 6 q 8 -5 14 0 M 38 6 q -8 -5 -14 0" stroke="${dark}" stroke-width="4.5" fill="none" opacity="0.45" stroke-linecap="round"/>`);
     case 'points':
       return clipGroup(clipId, `
-        <ellipse cx="0" cy="14" rx="22" ry="18" fill="${dark}" opacity="0.8"/>
-        <path d="M -40 -20 C -30 -38 -8 -44 0 -44 C 8 -44 30 -38 40 -20
-          C 26 -28 10 -30 0 -30 C -10 -30 -26 -28 -40 -20 Z" fill="${dark}" opacity="0.7"/>`);
+        <ellipse cx="0" cy="13" rx="21" ry="17" fill="${dark}" opacity="0.85"/>
+        <path d="M -40 -22 C -30 -38 -8 -44 0 -44 C 8 -44 30 -38 40 -22
+          C 26 -30 10 -32 0 -32 C -10 -30 -26 -28 -40 -22 Z" fill="${dark}" opacity="0.75"/>`);
     case 'spots': {
+      // bigger, clearly visible spots
       let s = '';
-      const spots = [[-22, -16, 5], [16, -26, 4], [26, 4, 4.6], [-28, 6, 3.6], [-8, -30, 3.4], [6, 20, 3.2]];
-      spots.forEach(([dx, dy, r]) => { s += `<circle cx="${dx}" cy="${dy}" r="${r}" fill="${dark}" opacity="0.9"/>`; });
+      const spots = [[-21, -18, 6.4], [15, -27, 5.2], [27, 3, 5.8], [-27, 7, 4.8], [-6, -31, 4.2],
+        [8, 19, 4.4], [-14, 22, 3.6], [22, -12, 4]];
+      spots.forEach(([dx, dy, r]) => { s += `<circle cx="${dx}" cy="${dy}" r="${r}" fill="${dark}" opacity="0.92"/>`; });
       return clipGroup(clipId, s);
     }
     case 'cap':
@@ -238,7 +242,7 @@ function headMarkings(marks, coat, clipId) {
     }
     case 'mane':
       return clipGroup(clipId, `
-        <circle cx="0" cy="-4" r="44" fill="none" stroke="${lighten(coat.base, 0.24)}" stroke-width="9" opacity="0.75"/>`);
+        <circle cx="0" cy="-4" r="43" fill="none" stroke="${lighten(coat.base, 0.3)}" stroke-width="10" opacity="0.8"/>`);
     default:
       return clipGroup(clipId, `
         <ellipse cx="-13" cy="-24" rx="17" ry="11" fill="#ffffff" opacity="0.13"/>`);
@@ -342,7 +346,14 @@ function headGroup(breed, coat, opts = {}) {
   if (mood === 'hungry') { mouthStyle = 'tongue'; brows = true; }
   if (opts.expression === 'greet') { eyeStyle = 'happy'; mouthStyle = 'open'; }
 
-  const dark = darken(coat.base, 0.42);
+  /* Pale coats would vanish on a pale background, so every skull gets a
+     definite silhouette line whose weight scales with how light the coat is. */
+  const lum = (() => {
+    const [r, g, b] = hexToRgb(coat.base);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  })();
+  const outline = lum > 0.72 ? darken(coat.base, 0.46) : darken(coat.base, 0.24);
+  const outlineW = lum > 0.72 ? 2.1 : 1.4;
   const muzzleBy = { broad: [21, 15], long: [17, 17], short: [19, 12], flat: [16, 10] }[build.muzzle] || [20, 14];
   const [mx, my] = muzzleBy;
   const eyeR = 8.4;
@@ -352,6 +363,7 @@ function headGroup(breed, coat, opts = {}) {
   const isCat = kind === 'cat';
 
   const muzzleFill = isMonkey ? mix(coat.belly, '#e8c4a4', 0.35) : lighten(coat.belly, 0.12);
+  const dark = darken(coat.base, 0.42);
 
   return `
   <defs>
@@ -359,7 +371,7 @@ function headGroup(breed, coat, opts = {}) {
   </defs>
   ${earsFor(build, coat, { scale: opts.earScale || 1 })}
   ${isMonkey ? `<ellipse cx="0" cy="2" rx="36" ry="34" fill="${mix(coat.base, coat.belly, 0.7)}"/>` : ''}
-  <ellipse cx="0" cy="0" rx="40" ry="38.5" fill="${coat.base}" stroke="${darken(coat.base, 0.18)}" stroke-width="1.2"/>
+  <ellipse cx="0" cy="0" rx="40" ry="38.5" fill="${coat.base}" stroke="${outline}" stroke-width="${outlineW}"/>
   ${headMarkings(marks, coat, headClip)}
   <!-- soft top light -->
   <ellipse cx="-11" cy="-20" rx="20" ry="12" fill="#ffffff" opacity="0.1"/>
