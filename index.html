@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Habitat Pets</title>
+<meta name="description" content="Habitat Pets — a cosy pet-raising game. Adopt, care, grow, and send your companion across the Habitat link.">
+<meta name="theme-color" content="#f7f1e6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Habitat Pets">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="boot" class="boot">
+    <div class="boot__mark" aria-hidden="true"></div>
+    <p class="boot__text">Warming up the rug&hellip;</p>
+  </div>
+  <div id="app" class="app" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="modal-root" class="modal-root" hidden></div>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

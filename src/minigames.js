@@ -1,0 +1,738 @@
+/* Habitat Pets — mini games.
+   Two hands-on games plus a training course. All canvas, all touch- and
+   pointer-friendly, all sized to the container. */
+
+import { sfx } from './audio.js';
+import { petSVG } from './art.js';
+
+/* ---------------------------------------------------------------- helpers */
+
+function fitCanvas(canvas, wrap, aspect) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const w = wrap.clientWidth;
+  const h = Math.round(w * aspect);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function ellipse(ctx, x, y, rx, ry, fill) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/* ---------------------------------------------------------------- FETCH */
+/* Drag back from the ball to aim, release to throw. The pet runs, the
+   wind pushes the ball, and a good throw brings a good return. */
+
+export function mountFetch(wrap, opts = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'game-cv';
+  wrap.appendChild(canvas);
+  let { ctx, w, h } = fitCanvas(canvas, wrap, 0.82);
+
+  const state = {
+    ball: { x: w * 0.5, y: h * 0.46, vx: 0, vy: 0, r: 11, flying: false },
+    dog: { x: w * 0.5, y: h * 0.72, speed: 1 },
+    phase: 'idle', // idle | fetch | return | done
+    aiming: false,
+    aimNow: null,
+    throws: 0,
+    catches: 0,
+    targetThrows: opts.throws || 6,
+    wind: (Math.random() - 0.5) * 2.2,
+    score: 0,
+    over: false,
+    t: 0,
+    message: 'Drag back from the ball and release to throw',
+    msgUntil: performance.now() + 3400,
+    restingUntil: 0,
+  };
+
+  function say(msg, ms = 1700) {
+    state.message = msg;
+    state.msgUntil = performance.now() + ms;
+  }
+
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return { x: (p.clientX - r.left) * (w / r.width), y: (p.clientY - r.top) * (h / r.height) };
+  }
+
+  const home = { x: w * 0.5, y: h * 0.715 };
+  let ballHome = { x: w * 0.5, y: h * 0.46 };
+
+  function resetBall() {
+    state.ball.x = ballHome.x;
+    state.ball.y = ballHome.y;
+    state.ball.vx = 0;
+    state.ball.vy = 0;
+    state.ball.flying = false;
+  }
+
+  function down(e) {
+    if (state.over || state.ball.flying) return;
+    if (state.phase === 'chase' || state.phase === 'return') return;
+    const p = pos(e);
+    state.aiming = true;
+    state.aimNow = p;
+    e.preventDefault();
+  }
+  function move(e) {
+    if (!state.aiming) return;
+    state.aimNow = pos(e);
+    e.preventDefault();
+  }
+  function up(e) {
+    if (!state.aiming) return;
+    state.aiming = false;
+    const b = state.ball;
+    const dx = b.x - state.aimNow.x;
+    const dy = b.y - state.aimNow.y;
+    const power = Math.min(1, Math.hypot(dx, dy) / 130);
+    if (power < 0.1) { say('Pull back further, then let go.'); return; }
+    b.flying = true;
+    b.vx = dx * 0.14 * power;
+    b.vy = dy * 0.14 * power;
+    state.throws++;
+    state.phase = 'flying';
+    say('Go on, then!');
+    sfx('throw');
+    e.preventDefault();
+  }
+
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+
+  function moveToward(obj, tx, ty, speed) {
+    const dx = tx - obj.x, dy = ty - obj.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1.5) return true;
+    const stepLen = Math.min(dist, speed);
+    obj.x += (dx / dist) * stepLen;
+    obj.y += (dy / dist) * stepLen;
+    return dist - stepLen < 1.5;
+  }
+
+  function step(dt) {
+    if (state.over) return;
+    state.t += dt;
+    const b = state.ball;
+    const d = state.dog;
+
+    if (b.flying) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.vy += 0.03 * dt;
+      b.vx += state.wind * 0.0016 * dt;
+      b.vx *= 0.995;
+      b.vy *= 0.995;
+      if (b.x < b.r) { b.x = b.r; b.vx *= -0.62; }
+      if (b.x > w - b.r) { b.x = w - b.r; b.vx *= -0.62; }
+      if (b.y < b.r) { b.y = b.r; b.vy *= -0.5; }
+      if (b.y + b.r > h * 0.79) {
+        b.y = h * 0.79 - b.r;
+        b.vy *= -0.4;
+        b.vx *= 0.72;
+        if (Math.abs(b.vy) < 0.5) {
+          b.vy = 0; b.vx = 0; b.flying = false;
+          state.phase = 'chase';
+          sfx('catch');
+        }
+      }
+      return;
+    }
+
+    if (state.phase === 'chase') {
+      const arrived = moveToward(d, b.x, h * 0.715, 2.6 * dt);
+      if (arrived) {
+        state.phase = 'return';
+        state.catches++;
+        state.score += 24;
+        sfx('catch');
+        say(['Got it!', 'Brought it back!', 'Again, again!'][Math.min(2, state.catches - 1)] || 'Again!');
+      }
+      return;
+    }
+
+    if (state.phase === 'return') {
+      const arrived = moveToward(d, home.x, home.y, 2.5 * dt);
+      // ball rides with the pet
+      b.x = d.x;
+      b.y = d.y - 26;
+      if (arrived) {
+        state.phase = 'idle';
+        resetBall();
+        if (state.throws >= state.targetThrows) {
+          state.over = true;
+          say('All done.');
+          setTimeout(() => {
+            opts.onEnd && opts.onEnd({
+              won: state.catches >= Math.ceil(state.targetThrows * 0.55),
+              score: state.score, catches: state.catches, throws: state.throws,
+            });
+          }, 500);
+        }
+      }
+      return;
+    }
+
+    // idle: gentle breathing settle back home
+    if (state.phase === 'idle') moveToward(d, home.x, home.y, 1.6 * dt);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    // sky
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#bfe0ee');
+    sky.addColorStop(0.62, '#e6f0dc');
+    sky.addColorStop(1, '#dfd3b8');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    // distant hills
+    ctx.fillStyle = '#a9c48a';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.52);
+    ctx.quadraticCurveTo(w * 0.24, h * 0.42, w * 0.48, h * 0.5);
+    ctx.quadraticCurveTo(w * 0.74, h * 0.58, w, h * 0.48);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.fill();
+    // ground
+    const grd = ctx.createLinearGradient(0, h * 0.66, 0, h);
+    grd.addColorStop(0, '#c3d49c');
+    grd.addColorStop(1, '#a8bd7f');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, h * 0.7, w, h * 0.3);
+    // grass tufts
+    ctx.strokeStyle = 'rgba(110,140,80,0.4)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 26; i++) {
+      const x = ((i * 53) % w);
+      const y = h * 0.74 + ((i * 31) % (h * 0.22));
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 2, y - 6); ctx.stroke();
+    }
+    // wind indicator
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#5b7a8c';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      const yy = h * 0.16 + i * 9;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 - 16, yy);
+      ctx.lineTo(w * 0.5 - 16 + state.wind * 12, yy);
+      ctx.lineTo(w * 0.5 - 16 + state.wind * 12 - 4 * Math.sign(state.wind || 1), yy - 3);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // aim guide
+    if (state.aiming && state.aimNow) {
+      const b = state.ball;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(201,107,74,0.45)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(state.aimNow.x, state.aimNow.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // projected path
+      const dx = b.x - state.aimNow.x;
+      const dy = b.y - state.aimNow.y;
+      const power = Math.min(1, Math.hypot(dx, dy) / 140);
+      let px = b.x, py = b.y, pvx = dx * 0.16 * power, pvy = dy * 0.16 * power;
+      ctx.fillStyle = 'rgba(201,107,74,0.5)';
+      for (let i = 0; i < 26; i++) {
+        px += pvx * 2; py += pvy * 2; pvy += 0.028 * 2;
+        if (i % 3 === 0) ellipse(ctx, px, py, 2.4, 2.4, 'rgba(201,107,74,0.42)');
+      }
+      ctx.restore();
+    }
+    // pet
+    drawPet(ctx, state.dog.x, state.dog.y, Math.max(38, w * 0.11),
+      (state.phase === 'chase' || state.phase === 'return') ? 'run' : 'ready', state.t);
+    // ball
+    const b = state.ball;
+    ellipse(ctx, b.x, b.y + 3, b.r * 0.95, b.r * 0.32, 'rgba(80,60,40,0.16)');
+    ellipse(ctx, b.x, b.y, b.r, b.r, '#e8e2d0');
+    ctx.strokeStyle = '#c96b4a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r * 0.94, -0.6, 1.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r * 0.94, 2.5, 4.2);
+    ctx.stroke();
+    // HUD inside canvas
+    ctx.save();
+    ctx.font = `600 ${Math.round(w * 0.036)}px ui-rounded, system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(58,50,40,0.66)';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Throws ${state.throws}/${state.targetThrows}   ·   Returned ${state.catches}`, w / 2, h - 14);
+    if (state.message && performance.now() < state.msgUntil) {
+      ctx.fillStyle = 'rgba(58,50,40,0.8)';
+      ctx.font = `650 ${Math.round(w * 0.042)}px ui-rounded, system-ui, sans-serif`;
+      ctx.fillText(state.message, w / 2, h * 0.13);
+    }
+    ctx.restore();
+  }
+
+  let raf = 0, last = performance.now();
+  function loop(t) {
+    const dt = Math.min(3, (t - last) / 16.67);
+    last = t;
+    step(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+
+  function onResize() {
+    const r = fitCanvas(canvas, wrap, 0.82);
+    ctx = r.ctx; w = r.w; h = r.h;
+    home.x = w * 0.5; home.y = h * 0.715;
+    ballHome = { x: w * 0.5, y: h * 0.46 };
+    if (state.phase === 'idle') { state.dog.x = home.x; state.dog.y = home.y; resetBall(); }
+  }
+  window.addEventListener('resize', onResize);
+
+  return {
+    destroy() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      canvas.remove();
+    },
+  };
+}
+
+/* a small drawn pet for canvas games — a rounded little animal silhouette
+   built from the breed's coat, matching the SVG art's feel */
+function drawPet(ctx, x, y, size, mode, t) {
+  const bounce = mode === 'run' ? Math.abs(Math.sin(t * 0.22)) * size * 0.16 : Math.sin(t * 0.05) * size * 0.03;
+  const by = y - bounce;
+  ctx.save();
+  // shadow
+  ellipse(ctx, x, y + 4, size * 0.5, size * 0.12, 'rgba(70,55,40,0.16)');
+  // body
+  ellipse(ctx, x, by - size * 0.34, size * 0.42, size * 0.34, '#e6c48c');
+  // head
+  ellipse(ctx, x + size * 0.2, by - size * 0.66, size * 0.28, size * 0.26, '#e6c48c');
+  // ears
+  ellipse(ctx, x + size * 0.05, by - size * 0.78, size * 0.11, size * 0.14, '#cfa966');
+  ellipse(ctx, x + size * 0.35, by - size * 0.78, size * 0.11, size * 0.14, '#cfa966');
+  // muzzle
+  ellipse(ctx, x + size * 0.27, by - size * 0.6, size * 0.12, size * 0.09, '#f7e6c4');
+  // eyes
+  ellipse(ctx, x + size * 0.16, by - size * 0.7, size * 0.035, size * 0.042, '#3d2c1d');
+  ellipse(ctx, x + size * 0.3, by - size * 0.7, size * 0.035, size * 0.042, '#3d2c1d');
+  // nose
+  ellipse(ctx, x + size * 0.27, by - size * 0.58, size * 0.038, size * 0.03, '#40332a');
+  // legs
+  const legSwing = mode === 'run' ? Math.sin(t * 0.22) * size * 0.1 : 0;
+  ctx.strokeStyle = '#d6b57c';
+  ctx.lineWidth = size * 0.09;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - size * 0.14, by - size * 0.16); ctx.lineTo(x - size * 0.14 + legSwing, by - size * 0.02);
+  ctx.moveTo(x + size * 0.14, by - size * 0.16); ctx.lineTo(x + size * 0.14 - legSwing, by - size * 0.02);
+  ctx.stroke();
+  // tail
+  ctx.strokeStyle = '#cfa966';
+  ctx.lineWidth = size * 0.075;
+  ctx.beginPath();
+  ctx.moveTo(x - size * 0.38, by - size * 0.44);
+  ctx.quadraticCurveTo(x - size * 0.6, by - size * 0.6 - Math.sin(t * 0.14) * size * 0.1, x - size * 0.52, by - size * 0.78);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------------------------------------------------------- FIND IT */
+/* Something is hidden under one of several patches of grass. Watch the
+   wiggles, then tap the right patch. Nose-work. */
+
+export function mountFind(wrap, opts = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'game-cv';
+  wrap.appendChild(canvas);
+  let { ctx, w, h } = fitCanvas(canvas, wrap, 0.86);
+
+  const COLS = 3, ROWS = 3;
+  const state = {
+    hud: 'Watch where the grass moves\u2026',
+    phase: 'watch',
+    t: 0,
+    target: Math.floor(Math.random() * COLS * ROWS),
+    guesses: 0,
+    found: 0,
+    maxGuess: opts.guesses || 3,
+    round: 0,
+    score: 0,
+    wiggleAt: 0,
+    solved: false,
+    over: false,
+    cells: Array.from({ length: COLS * ROWS }, (_, i) => ({ i, found: false, wrong: false, wrongUntil: 0 })),
+  };
+
+  function cellRect(i) {
+    const pad = w * 0.06;
+    const cw = (w - pad * 2) / COLS;
+    const ch = (h * 0.62) / ROWS;
+    const cx = pad + (i % COLS) * cw;
+    const cy = h * 0.26 + Math.floor(i / COLS) * ch;
+    return { x: cx, y: cy, w: cw, h: ch };
+  }
+
+  function beginRound() {
+    state.phase = 'watch';
+    state.target = Math.floor(Math.random() * COLS * ROWS);
+    state.guesses = 0;
+    state.t = 0;
+    state.wiggleAt = performance.now() + 700;
+    state.hud = 'Watch where the grass moves\u2026';
+    for (const c of state.cells) { c.found = false; c.wrong = false; c.wrongUntil = 0; }
+  }
+
+  function tap(e) {
+    if (state.over) return;
+    const r = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    const x = (p.clientX - r.left) * (w / r.width);
+    const y = (p.clientY - r.top) * (h / r.height);
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const cr = cellRect(i);
+      if (x > cr.x && x < cr.x + cr.w && y > cr.y && y < cr.y + cr.h) {
+        if (state.phase === 'watch') {
+          state.hud = 'Wait for it\u2026';
+          state.phase = 'guess';
+          state.t = 0;
+        }
+        if (state.phase !== 'guess') return;
+        state.guesses++;
+        if (i === state.target) {
+          state.cells[i].found = true;
+          state.phase = 'found';
+          state.found++;
+          state.score += 40;
+          sfx('right');
+          state.hud = ['Found it!', 'Good nose!', 'That was the one.'][state.round % 3];
+          setTimeout(nextRound, 900);
+        } else {
+          state.cells[i].wrong = true;
+          state.cells[i].wrongUntil = performance.now() + 500;
+          sfx('wrong');
+          state.hud = 'Not there. Try again.';
+          if (state.guesses >= state.maxGuess) {
+            state.phase = 'found';
+            state.cells[state.target].found = true;
+            state.hud = 'It was under here all along!';
+            setTimeout(nextRound, 1100);
+          }
+        }
+        e.preventDefault();
+        return;
+      }
+    }
+  }
+  canvas.addEventListener('pointerdown', tap);
+
+  function nextRound() {
+    if (state.over) return;
+    state.round++;
+    if (state.round >= (opts.rounds || 4)) {
+      state.over = true;
+      state.hud = 'Done!';
+      opts.onEnd && opts.onEnd({ won: state.found >= 3, score: state.score, found: state.found });
+      return;
+    }
+    beginRound();
+  }
+
+  function step(dt) {
+    state.t += dt;
+    if (state.phase === 'watch' && performance.now() > state.wiggleAt) {
+      state.phase = 'guess';
+      state.hud = 'Which patch moved? Tap it.';
+    }
+    const nowT = performance.now();
+    for (const c of state.cells) if (c.wrong && nowT > c.wrongUntil) c.wrong = false;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#d7e8d0');
+    g.addColorStop(1, '#b9cc9d');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // scattered stones
+    for (let i = 0; i < 12; i++) {
+      ellipse(ctx, (i * 97) % w, h * 0.9 - ((i * 41) % 20), 6 + (i % 3) * 2, 3.4, 'rgba(150,150,140,0.28)');
+    }
+    const wiggle = Math.sin(state.t * 0.4) * 0.5 + 0.5;
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const cr = cellRect(i);
+      const cell = state.cells[i];
+      const cx = cr.x + cr.w / 2;
+      const cy = cr.y + cr.h / 2;
+      const reveal = state.phase === 'found' && i === state.target;
+      const isTarget = i === state.target;
+      let amp = 0;
+      if (state.phase === 'watch' && isTarget) amp = wiggle * 5;
+      else if (state.phase === 'guess' && isTarget) amp = Math.sin(state.t * 0.16) * 1.6;
+      // grass patch
+      ctx.save();
+      ctx.translate(cx, cy + amp);
+      // base mound
+      ellipse(ctx, 0, cr.h * 0.18, cr.w * 0.3, cr.h * 0.14, 'rgba(120,150,95,0.34)');
+      ctx.strokeStyle = cell.wrong ? '#c96b4a' : '#7d9a6b';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      const blades = 9;
+      for (let b = 0; b < blades; b++) {
+        const bx = (-cr.w * 0.26) + (b / (blades - 1)) * cr.w * 0.52;
+        const hh = cr.h * (0.3 + ((b * 7) % 5) / 14);
+        const sway = Math.sin(state.t * 0.08 + b) * 3 + amp;
+        ctx.beginPath();
+        ctx.moveTo(bx, cr.h * 0.16);
+        ctx.quadraticCurveTo(bx + sway * 0.4, cr.h * 0.16 - hh * 0.6, bx + sway, cr.h * 0.16 - hh);
+        ctx.strokeStyle = cell.wrong ? 'rgba(201,107,74,0.8)' : `rgba(125,154,107,${0.6 + b * 0.03})`;
+        ctx.stroke();
+      }
+      if (reveal) {
+        ellipse(ctx, 0, cr.h * 0.14, cr.w * 0.16, cr.w * 0.11, '#e8c48c');
+        ellipse(ctx, -cr.w * 0.05, cr.h * 0.1, cr.w * 0.04, cr.w * 0.03, '#3d2c1d');
+        ellipse(ctx, cr.w * 0.05, cr.h * 0.1, cr.w * 0.04, cr.w * 0.03, '#3d2c1d');
+        ellipse(ctx, 0, cr.h * 0.17, cr.w * 0.03, cr.w * 0.02, '#40332a');
+      }
+      ctx.restore();
+      if (cell.wrong) {
+        ctx.fillStyle = 'rgba(201,107,74,0.6)';
+        ctx.font = `700 ${Math.round(w * 0.05)}px ui-rounded, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('?', cx, cy + cr.h * 0.06);
+      }
+    }
+    ctx.fillStyle = 'rgba(58,50,40,0.72)';
+    ctx.font = `650 ${Math.round(w * 0.04)}px ui-rounded, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(state.hud, w / 2, h * 0.14);
+    ctx.font = `600 ${Math.round(w * 0.034)}px ui-rounded, system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(58,50,40,0.52)';
+    ctx.fillText(`Found ${state.found}  ·  Round ${Math.min(state.round + 1, opts.rounds || 4)}/${opts.rounds || 4}`, w / 2, h - 16);
+  }
+
+  let raf = 0, last = performance.now();
+  function loop(t) {
+    const dt = Math.min(3, (t - last) / 16.67);
+    last = t;
+    step(dt); draw();
+    raf = requestAnimationFrame(loop);
+  }
+  beginRound();
+  raf = requestAnimationFrame(loop);
+
+  function onResize() { const r = fitCanvas(canvas, wrap, 0.86); ctx = r.ctx; w = r.w; h = r.h; }
+  window.addEventListener('resize', onResize);
+
+  return { destroy() { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); canvas.remove(); } };
+}
+
+/* ---------------------------------------------------------------- WEAVE */
+/* Steer the pet down the lane with horizontal drag or tilt-free dragging.
+   Hurdles and slalom poles. Speed climbs. */
+
+export function mountWeave(wrap, opts = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'game-cv';
+  wrap.appendChild(canvas);
+  let { ctx, w, h } = fitCanvas(canvas, wrap, 1.5);
+
+  const state = {
+    lane: 0.5,
+    targetLane: 0.5,
+    speed: 0.9,
+    dist: 0,
+    cleared: 0,
+    hit: 0,
+    score: 0,
+    over: false,
+    t: 0,
+    obstacles: [],
+    nextAt: 60,
+    dragging: false,
+    hud: 'Drag to steer',
+  };
+
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    const p = e.touches ? e.touches[0] : e;
+    return (p.clientX - r.left) / r.width;
+  }
+  function down(e) { state.dragging = true; state.targetLane = clamp01(pos(e)); e.preventDefault(); }
+  function move(e) { if (state.dragging) { state.targetLane = clamp01(pos(e)); e.preventDefault(); } }
+  function up() { state.dragging = false; }
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointerleave', up);
+
+  const LANES = 5;
+  function spawn() {
+    const isPole = Math.random() < 0.45;
+    if (isPole) {
+      const lane = Math.floor(Math.random() * LANES);
+      state.obstacles.push({ type: 'pole', lane, y: -40, passed: false });
+    } else {
+      const gapLane = Math.floor(Math.random() * LANES);
+      state.obstacles.push({ type: 'hurdle', gap: gapLane, y: -40, passed: false });
+    }
+    state.nextAt = state.dist + 42 + Math.random() * 34;
+  }
+
+  function step(dt) {
+    if (state.over) return;
+    state.t += dt;
+    state.speed += 0.0012 * dt;
+    const move = state.speed * dt;
+    state.dist += move;
+    state.lane += (state.targetLane - state.lane) * 0.16 * dt;
+    if (state.dist > state.nextAt) spawn();
+    const laneW = 1 / LANES;
+    for (const o of state.obstacles) {
+      o.y += move * 5;
+      if (!o.passed && o.y > h * 0.74 && o.y < h * 0.94) {
+        o.passed = true;
+        const myLane = Math.floor(state.lane * LANES);
+        if (o.type === 'pole') {
+          if (o.lane === myLane) { state.hit++; state.score = Math.max(0, state.score - 8); sfx('wrong'); }
+          else { state.cleared++; state.score += 12; sfx('tap'); }
+        } else {
+          if (o.gap === myLane) { state.cleared++; state.score += 16; sfx('tap'); }
+          else { state.hit++; state.score = Math.max(0, state.score - 6); sfx('wrong'); }
+        }
+      }
+    }
+    state.obstacles = state.obstacles.filter((o) => o.y < h + 60);
+    if (state.dist > 240) {
+      state.over = true;
+      opts.onEnd && opts.onEnd({ won: state.cleared >= state.hit, score: state.score, cleared: state.cleared, hits: state.hit });
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.3);
+    sky.addColorStop(0, '#bfe0ee');
+    sky.addColorStop(1, '#e6f0dc');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h * 0.3);
+    // lane
+    const grd = ctx.createLinearGradient(0, h * 0.25, 0, h);
+    grd.addColorStop(0, '#c9d9a6');
+    grd.addColorStop(1, '#b1c78a');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, h * 0.25, w, h * 0.75);
+    // lane lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.lineWidth = 2;
+    for (let i = 1; i < LANES; i++) {
+      ctx.beginPath();
+      ctx.moveTo((w / LANES) * i, h * 0.25);
+      ctx.lineTo((w / LANES) * i, h);
+      ctx.stroke();
+    }
+    // scrolling texture
+    const scroll = (state.dist * 5) % 40;
+    ctx.strokeStyle = 'rgba(120,150,95,0.18)';
+    for (let y = h * 0.25 + scroll; y < h; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    // obstacles
+    for (const o of state.obstacles) {
+      const laneW = w / LANES;
+      if (o.type === 'pole') {
+        const x = laneW * o.lane + laneW / 2;
+        ellipse(ctx, x, o.y + 14, 9, 4, 'rgba(70,55,40,0.16)');
+        ctx.strokeStyle = '#c96b4a';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x, o.y + 12); ctx.lineTo(x, o.y - 18); ctx.stroke();
+        ellipse(ctx, x, o.y - 20, 5, 5, '#e8b04b');
+      } else {
+        const gy = o.y;
+        for (let l = 0; l < LANES; l++) {
+          if (l === o.gap) continue;
+          const x = laneW * l + 4;
+          const ww = laneW - 8;
+          ctx.fillStyle = '#f0e6d2';
+          roundRect(ctx, x, gy - 10, ww, 18, 5);
+          ctx.fill();
+          ctx.fillStyle = '#c96b4a';
+          roundRect(ctx, x, gy - 10, ww, 6, 3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(160,130,100,0.5)';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(x + 2, gy - 2, ww - 4, 8);
+        }
+        // gap marker
+        const gx = laneW * o.gap + laneW / 2;
+        ctx.fillStyle = 'rgba(125,154,107,0.3)';
+        roundRect(ctx, laneW * o.gap + 6, gy - 8, laneW - 12, 14, 4);
+        ctx.fill();
+      }
+    }
+    // pet
+    const px = w * state.lane;
+    drawPet(ctx, px, h * 0.84, Math.max(34, w * 0.1), 'run', state.t);
+    // HUD
+    ctx.fillStyle = 'rgba(58,50,40,0.72)';
+    ctx.font = `650 ${Math.round(w * 0.042)}px ui-rounded, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`Cleared ${state.cleared}  ·  Knocked ${state.hit}`, w / 2, h * 0.2);
+    const pct = Math.min(1, state.dist / 240);
+    ctx.fillStyle = 'rgba(58,50,40,0.14)';
+    roundRect(ctx, w * 0.1, h * 0.06, w * 0.8, 7, 3.5); ctx.fill();
+    ctx.fillStyle = '#7d9a6b';
+    roundRect(ctx, w * 0.1, h * 0.06, w * 0.8 * pct, 7, 3.5); ctx.fill();
+  }
+
+  let raf = 0, last = performance.now();
+  function loop(t) {
+    const dt = Math.min(3, (t - last) / 16.67);
+    last = t;
+    step(dt); draw();
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+  function onResize() { const r = fitCanvas(canvas, wrap, 1.5); ctx = r.ctx; w = r.w; h = r.h; }
+  window.addEventListener('resize', onResize);
+
+  return { destroy() { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); canvas.remove(); } };
+}
+
+export const MINIGAME_MOUNTERS = { fetch: mountFetch, hide: mountFind, weave: mountWeave };

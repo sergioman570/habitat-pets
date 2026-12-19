@@ -1,0 +1,343 @@
+/* Habitat Pets — storage, accounts, and the Habitat link.
+   Local-first. Everything lives in localStorage; the shape is already the
+   shape a backend would take, so a server can be added behind the same
+   functions without touching the UI.
+
+   The crossing seam is CROSSING below: exactly one place decides whether
+   the pet itself crosses or a copy does. Sam can flip it; nobody else can. */
+
+const KEY = 'habitat-pets/v1';
+
+export const CROSSING = {
+  /* the flag Sam may switch */
+  petCrossesItself: true,
+  /* one seam: everything that moves a pet between Habitat and here asks this */
+  shouldSendOriginal() {
+    return CROSSING.petCrossesItself;
+  },
+};
+
+export const DEMO_ACCOUNT = {
+  id: 'owner_sam',
+  name: 'Sam',
+  handle: 'sam',
+  role: 'owner',
+  tier: 'unlimited',
+  takesPaymentsFor: 'nothing',
+  paysForNothing: true,
+  demo: true,
+  notes: 'Owner account. Access to everything, pays for nothing. Seeded, clearly labelled.',
+};
+
+/* ---------------------------------------------------------------- state */
+
+function blank() {
+  return {
+    format: 'habitat.pets.state',
+    version: 1,
+    accounts: [],
+    session: null,
+    settings: {
+      sound: true,
+      reducedMotion: false,
+      units: 'metric',
+      showMeters: true,
+      notifications: true,
+      gentleMode: true,
+      seedLabel: true,
+      lastSeenTip: 0,
+    },
+    met: {},
+    ui: { lastPetId: null, lastTab: 'home' },
+    meta: { createdAt: Date.now(), installedAt: Date.now() },
+  };
+}
+
+let state = blank();
+let listeners = new Set();
+let saveTimer = null;
+
+export function init() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state = migrate(parsed);
+    }
+  } catch (e) {
+    console.warn('Could not read saved state; starting fresh.', e);
+    state = blank();
+  }
+  ensureOwnerAccount();
+  return state;
+}
+
+function migrate(s) {
+  const base = blank();
+  const out = { ...base, ...s };
+  out.settings = { ...base.settings, ...(s.settings || {}) };
+  out.ui = { ...base.ui, ...(s.ui || {}) };
+  out.accounts = Array.isArray(s.accounts) ? s.accounts : [];
+  out.met = s.met && typeof s.met === 'object' ? s.met : {};
+  for (const a of out.accounts) {
+    a.pets = Array.isArray(a.pets) ? a.pets : [];
+    a.met = a.met || {};
+  }
+  return out;
+}
+
+function ensureOwnerAccount() {
+  let sam = state.accounts.find((a) => a.id === DEMO_ACCOUNT.id);
+  if (!sam) {
+    state.accounts.unshift({
+      ...DEMO_ACCOUNT,
+      createdAt: Date.now() - 1000 * 60 * 60 * 24 * 120,
+      pets: [],
+      met: {},
+      seeds: { seeded: true },
+    });
+    save();
+  }
+}
+
+export function getState() { return state; }
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function emit() {
+  for (const fn of listeners) fn(state);
+}
+
+export function save(immediate = false) {
+  if (saveTimer) clearTimeout(saveTimer);
+  const write = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {
+      console.warn('Could not save.', e);
+    }
+  };
+  if (immediate) write();
+  else saveTimer = setTimeout(write, 220);
+  emit();
+}
+
+export function resetAll() {
+  state = blank();
+  ensureOwnerAccount();
+  save(true);
+}
+
+/* ---------------------------------------------------------------- accounts */
+
+export function currentAccount() {
+  if (!state.session) return null;
+  return state.accounts.find((a) => a.id === state.session) || null;
+}
+
+export function signUp({ name, handle, password }) {
+  const cleanHandle = String(handle || '').trim().toLowerCase();
+  if (!String(name || '').trim()) return { ok: false, error: 'A name is needed.' };
+  if (!cleanHandle) return { ok: false, error: 'A handle is needed.' };
+  if (state.accounts.some((a) => a.handle === cleanHandle)) return { ok: false, error: 'That handle is taken on this device.' };
+  const account = {
+    id: `owner_${cleanHandle}_${Math.random().toString(36).slice(2, 7)}`,
+    name: String(name).trim(),
+    handle: cleanHandle,
+    role: 'caregiver',
+    tier: 'free',
+    createdAt: Date.now(),
+    pets: [],
+    met: {},
+    passwordHint: password ? String(password).slice(0, 1) + '\u2026' : null,
+    localOnly: true,
+    notes: 'Local account on this device.',
+  };
+  state.accounts.push(account);
+  state.session = account.id;
+  save(true);
+  return { ok: true, account };
+}
+
+export function signIn({ handle }) {
+  const clean = String(handle || '').trim().toLowerCase();
+  const account = state.accounts.find((a) => a.handle === clean);
+  if (!account) return { ok: false, error: 'No account with that handle on this device.' };
+  state.session = account.id;
+  save(true);
+  return { ok: true, account };
+}
+
+export function signInAsOwner() {
+  state.session = DEMO_ACCOUNT.id;
+  save(true);
+  return { ok: true, account: currentAccount() };
+}
+
+export function signOut() {
+  state.session = null;
+  save(true);
+}
+
+export function anyAccounts() {
+  return state.accounts.filter((a) => a.role !== 'owner');
+}
+
+export function accountPets(account = currentAccount()) {
+  if (!account) return [];
+  return account.pets || [];
+}
+
+export function findPet(petId, account = currentAccount()) {
+  if (!account) return null;
+  return (account.pets || []).find((p) => p.id === petId) || null;
+}
+
+export function savePet(pet, account = currentAccount()) {
+  if (!account) return null;
+  account.pets = account.pets || [];
+  const i = account.pets.findIndex((p) => p.id === pet.id);
+  if (i >= 0) account.pets[i] = pet;
+  else account.pets.push(pet);
+  state.ui.lastPetId = pet.id;
+  save();
+  return pet;
+}
+
+export function removePet(petId, account = currentAccount()) {
+  if (!account) return;
+  account.pets = (account.pets || []).filter((p) => p.id !== petId);
+  if (state.ui.lastPetId === petId) state.ui.lastPetId = account.pets[0]?.id || null;
+  save();
+}
+
+export function markMet(breedId, account = currentAccount()) {
+  if (!account) return;
+  account.met = account.met || {};
+  account.met[breedId] = (account.met[breedId] || 0) + 1;
+  save();
+}
+
+export function metMap(account = currentAccount()) {
+  return (account && account.met) || {};
+}
+
+/* ---------------------------------------------------------------- settings */
+
+export function settings() { return state.settings; }
+
+export function setSetting(key, value) {
+  state.settings[key] = value;
+  save(true);
+  return state.settings;
+}
+
+export function setUi(patch) {
+  state.ui = { ...state.ui, ...patch };
+  save();
+}
+
+/* ---------------------------------------------------------------- portability */
+
+export function exportAccount(account = currentAccount()) {
+  if (!account) return null;
+  return {
+    format: 'habitat.account',
+    version: 1,
+    exportedAt: Date.now(),
+    account: {
+      id: account.id, name: account.name, handle: account.handle, role: account.role,
+      tier: account.tier, createdAt: account.createdAt, met: account.met || {},
+    },
+    pets: (account.pets || []).map((p) => {
+      const { care, ...rest } = p;
+      return p;
+    }),
+  };
+}
+
+export function exportAll() {
+  return JSON.stringify({
+    format: 'habitat.pets.backup',
+    version: 1,
+    exportedAt: Date.now(),
+    state,
+  }, null, 2);
+}
+
+export function importBackup(text) {
+  try {
+    const obj = typeof text === 'string' ? JSON.parse(text) : text;
+    if (obj.format === 'habitat.pets.backup' && obj.state) {
+      state = migrate(obj.state);
+      ensureOwnerAccount();
+      save(true);
+      return { ok: true };
+    }
+    if (obj.format === 'habitat.account' && obj.account) {
+      const acc = { ...obj.account, pets: obj.pets || [], met: obj.account.met || {} };
+      const i = state.accounts.findIndex((a) => a.id === acc.id);
+      if (i >= 0) state.accounts[i] = acc; else state.accounts.push(acc);
+      state.session = acc.id;
+      save(true);
+      return { ok: true, account: acc };
+    }
+    return { ok: false, error: 'Not a Habitat backup.' };
+  } catch (e) {
+    return { ok: false, error: 'That file is not readable JSON.' };
+  }
+}
+
+/* ---------------------------------------------------------------- the crossing */
+
+/* Log a crossing on the record. Both directions go through here. */
+export function logCrossing(pet, { direction, to, from, note }) {
+  pet.crossings = pet.crossings || [];
+  pet.crossings.unshift({ at: Date.now() + (pet.times?.clockOffsetMs || 0), direction, from, to, note });
+  if (pet.crossings.length > 60) pet.crossings.length = 60;
+  pet.counters = pet.counters || {};
+  pet.counters.crossings = (pet.counters.crossings || 0) + 1;
+  return pet;
+}
+
+/* Prepare this pet for the trip to Habitat's pet store.
+   Returns the exact JSON a store would ingest. */
+export function prepareCrossing(pet) {
+  const sendOriginal = CROSSING.shouldSendOriginal();
+  const clone = JSON.parse(JSON.stringify(pet));
+  clone.home = { ...(clone.home || {}), habitat: 'habitat-store' };
+  clone.crossing = {
+    from: 'habitat-pets',
+    to: 'habitat-store',
+    at: Date.now() + (pet.times?.clockOffsetMs || 0),
+    mode: sendOriginal ? 'original' : 'copy',
+  };
+  return { mode: sendOriginal ? 'original' : 'copy', record: clone };
+}
+
+export function completeCrossingOut(pet) {
+  logCrossing(pet, {
+    direction: 'out',
+    from: 'habitat-pets',
+    to: 'habitat-store',
+    note: CROSSING.petCrossesItself
+      ? 'Crossed to the Habitat pet store as the same pet.'
+      : 'A copy crossed to the Habitat pet store; this one stayed.',
+  });
+  pet.home = { ...(pet.home || {}), habitat: 'habitat-store' };
+  return pet;
+}
+
+export function completeCrossingIn(pet) {
+  logCrossing(pet, {
+    direction: 'in',
+    from: 'habitat-store',
+    to: 'habitat-pets',
+    note: 'Arrived back from the Habitat pet store as the same pet.',
+  });
+  pet.home = { ...(pet.home || {}), habitat: 'habitat-pets' };
+  return pet;
+}

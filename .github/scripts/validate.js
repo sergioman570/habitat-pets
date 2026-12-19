@@ -1,0 +1,310 @@
+/* Static validator for Habitat Pets data tables.
+   Catches the class of bug that broke the first build: a trait, personality,
+   breed or icon referenced in data but missing from its table.
+   Run with: node /scratchpad/validate.js */
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const SRC = path.resolve(process.argv[2] || './src');
+const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
+
+let failures = 0;
+const fail = (msg) => { console.log('FAIL  ' + msg); failures++; };
+const ok = (msg) => console.log('ok    ' + msg);
+
+/* Build a tiny .mjs shim next to the module so a CommonJS validator can
+   import the ES modules the app actually ships. */
+async function main() {
+  const shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hpcheck-'));
+  const shim = path.join(shimDir, 'roster_shim.mjs');
+  fs.writeFileSync(shim, `export * from '${SRC}/roster.js';\n`);
+  const roster = await import('file://' + shim);
+
+  const {
+    BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
+    UNLOCKS, ADVENTURE_SPOTS, TRICKS, GAMES, SPEECH, SEASONS,
+  } = roster;
+
+  /* 1. every breed trait exists */
+  const traitKeys = new Set(Object.keys(TRAITS));
+  for (const b of BREEDS) {
+    for (const t of b.traits || []) {
+      if (!traitKeys.has(t)) fail(`breed ${b.id}: unknown trait "${t}"`);
+    }
+  }
+  ok('breed traits all resolve');
+
+  /* 2. every breed personality exists */
+  const persKeys = new Set(Object.keys(PERSONALITIES));
+  for (const b of BREEDS) {
+    for (const p of b.personalities || []) {
+      if (!persKeys.has(p)) fail(`breed ${b.id}: unknown personality "${p}"`);
+    }
+  }
+  ok('breed personalities all resolve');
+
+  /* 3. every personality has label + line + mods */
+  for (const [k, p] of Object.entries(PERSONALITIES)) {
+    if (!p.label) fail(`personality ${k}: missing label`);
+    if (!p.line) fail(`personality ${k}: missing line`);
+    if (!p.mods || typeof p.mods !== 'object') fail(`personality ${k}: missing mods`);
+  }
+  ok('personalities are complete');
+
+  /* 4. every trait has label + note */
+  for (const [k, t] of Object.entries(TRAITS)) {
+    if (!t.label) fail(`trait ${k}: missing label`);
+    if (!t.note) fail(`trait ${k}: missing note`);
+  }
+  ok('traits are complete');
+
+  /* 5. breed required fields */
+  const needed = ['id', 'kind', 'name', 'tier', 'blurb', 'coat', 'marks', 'build', 'personalities', 'traits'];
+  const ids = new Set();
+  for (const b of BREEDS) {
+    for (const f of needed) if (b[f] === undefined) fail(`breed ${b.id}: missing field ${f}`);
+    if (ids.has(b.id)) fail(`duplicate breed id ${b.id}`);
+    ids.add(b.id);
+    if (!KINDS[b.kind]) fail(`breed ${b.id}: unknown kind ${b.kind}`);
+    if (!['free', 'paid'].includes(b.tier)) fail(`breed ${b.id}: bad tier ${b.tier}`);
+    for (const c of ['base', 'shade', 'belly', 'ear', 'nose', 'eye']) {
+      if (!b.coat || !/^#[0-9a-f]{6}$/i.test(b.coat[c] || '')) fail(`breed ${b.id}: coat.${c} is not a hex colour`);
+    }
+    for (const f of ['ear', 'muzzle', 'tail', 'face', 'size']) {
+      if (b.build[f] === undefined) fail(`breed ${b.id}: build.${f} missing`);
+    }
+    if (!['wag', 'curl', 'fluff', 'ring', 'whip', 'feather'].includes(b.build.tail)) {
+      fail(`breed ${b.id}: build.tail "${b.build.tail}" has no renderer`);
+    }
+    if (!['dog', 'cat', 'monkey'].includes(b.build.face)) fail(`breed ${b.id}: build.face ${b.build.face}`);
+    if (!['floppy', 'pointy', 'round', 'tufted', 'fold'].includes(b.build.ear)) {
+      fail(`breed ${b.id}: build.ear "${b.build.ear}" has no renderer`);
+    }
+  }
+  ok('breeds are internally complete');
+
+  /* 6. breed counts per kind */
+  const byKind = {};
+  for (const b of BREEDS) byKind[b.kind] = (byKind[b.kind] || 0) + 1;
+  for (const k of Object.keys(KINDS)) {
+    if ((byKind[k] || 0) < 4) fail(`kind ${k} has only ${byKind[k] || 0} breeds (need 4+)`);
+  }
+  ok(`breed counts: ${JSON.stringify(byKind)}`);
+
+  /* 7. unlocks reference real ids */
+  const unlockIds = new Set(UNLOCKS.map((u) => u.id));
+  for (const s of Object.values(SCENES)) {
+    if (s.unlock && !unlockIds.has(s.unlock)) fail(`scene ${s.id}: unlock ${s.unlock} does not exist`);
+  }
+  for (const [id, t] of Object.entries(TOYS)) {
+    if (!unlockIds.has(id)) fail(`toy ${id} is not an unlock`);
+  }
+  for (const [id, a] of Object.entries(ACCESSORIES)) {
+    if (!unlockIds.has(id)) fail(`accessory ${id} is not an unlock`);
+  }
+  ok('scenes, toys and accessories all map to real unlocks');
+
+  /* 8. unlock icons exist in the icon set */
+  const iconSrc = read('icons.js');
+  const iconNames = new Set([...iconSrc.matchAll(/^\s{2}([a-zA-Z0-9]+):\s*'/gm)].map((m) => m[1]));
+  for (const u of UNLOCKS) {
+    if (!iconNames.has(u.icon)) fail(`unlock ${u.id}: icon "${u.icon}" not in icons.js`);
+  }
+  for (const c of ['medal', 'flag', 'star']) {
+    if (!iconNames.has(c)) fail(`contest icon ${c} not in icons.js`);
+  }
+  // icons referenced from screens.js
+  const screensSrc = read('screens.js');
+  const appSrc = read('app.js');
+  const uiSrc = read('ui.js');
+  const engineSrc = read('engine.js');
+  const usedIcons = new Set();
+  for (const src of [screensSrc, appSrc, uiSrc]) {
+    for (const m of src.matchAll(/icon\('([a-zA-Z0-9]+)'/g)) usedIcons.add(m[1]);
+    // template-literal icon names like icon(${...}) are skipped on purpose
+  }
+  for (const name of usedIcons) {
+    if (!iconNames.has(name)) fail(`icon "${name}" used in UI but not defined in icons.js`);
+  }
+  ok(`icons used in UI (${usedIcons.size}) all defined`);
+
+  /* 9. need metadata icons resolve */
+  const { NEED_META, NEED_KEYS } = roster;
+  for (const k of NEED_KEYS) {
+    if (!NEED_META[k].icon) fail(`need ${k}: no icon`);
+    else if (!iconNames.has(NEED_META[k].icon)) fail(`need ${k}: icon "${NEED_META[k].icon}" missing`);
+    if (!/^#[0-9a-f]{6}$/i.test(NEED_META[k].color)) fail(`need ${k}: bad colour`);
+    if (!NEED_META[k].decayMs) fail(`need ${k}: no decay`);
+  }
+  ok('need metadata resolves');
+
+  /* 10. adventure spots have art + finds */
+  const scenesSrc = read('scenes.js');
+  for (const spot of ADVENTURE_SPOTS) {
+    if (!Array.isArray(spot.finds) || !spot.finds.length) fail(`spot ${spot.id}: no finds`);
+    if (!scenesSrc.includes(`'${spot.id}'`) && !scenesSrc.includes(`"${spot.id}"`)) {
+      fail(`spot ${spot.id}: no spotArt branch in scenes.js`);
+    }
+    if (!spot.minutes) fail(`spot ${spot.id}: no duration`);
+  }
+  ok('adventure spots resolve');
+
+  /* 11. speech buckets all non-empty and each entry a string */
+  for (const [k, v] of Object.entries(SPEECH)) {
+    if (!Array.isArray(v) || !v.length) fail(`speech ${k}: empty or not an array`);
+    else for (const s of v) if (typeof s !== 'string') fail(`speech ${k}: non-string entry`);
+  }
+  ok('speech buckets complete');
+
+  /* 12. seasons: quest tracks used by the counter names in engine */
+  const engineCounters = ['feeds', 'waters', 'brushes', 'washes', 'plays', 'pets', 'trains',
+    'fetchWins', 'findWins', 'weaveWins', 'contestWins', 'contests', 'adventures',
+    'tricksLearned', 'trickLevel2', 'gardenVisits', 'eveningContests', 'showPlaces',
+    'midnightVisits', 'crossings', 'cozyMinutes', 'daysCared'];
+  for (const season of SEASONS) {
+    for (const q of season.quests) {
+      if (!engineCounters.includes(q.track) && q.track !== 'cozyHour') {
+        fail(`season ${season.id} quest ${q.id}: track "${q.track}" is never incremented`);
+      }
+    }
+  }
+  ok('season quest tracks are all real counters');
+
+  /* 13. tricks referenced by default pet state exist */
+  const trickIds = new Set(TRICKS.map((t) => t.id));
+  for (const t of ['sit', 'recall']) if (!trickIds.has(t)) fail(`default trick ${t} missing`);
+  ok('tricks resolve');
+
+  /* 14. games registered in GAMES are all mounted */
+  const miniSrc = read('minigames.js');
+  for (const g of Object.keys(GAMES)) {
+    if (!miniSrc.includes(`${g}: mount`)) fail(`game ${g} has no mounter`);
+  }
+  ok('games all mounted');
+
+  /* 15. no unescaped apostrophes inside single-quoted strings (the boot bug) */
+  const files = fs.readdirSync(SRC).filter((f) => f.endsWith('.js'));
+  for (const f of files) {
+    const src = read(f);
+    const lines = src.split('\n');
+    lines.forEach((line, i) => {
+      // crude but effective: a single-quoted string containing an odd apostrophe
+      const m = line.match(/'([^'\\]|\\.)*'?/g);
+      // count unescaped single quotes on the line
+      let q = 0;
+      for (let c = 0; c < line.length; c++) {
+        if (line[c] === "'" && line[c - 1] !== '\\') q++;
+      }
+      if (q % 2 !== 0 && !line.trim().startsWith('//') && !line.trim().startsWith('*')) {
+        // template literals and regex can legitimately be odd; flag for review only
+        if (!line.includes('`') && !line.includes('\\u2019')) {
+          fail(`${f}:${i + 1} odd number of single quotes (possible unescaped apostrophe): ${line.trim().slice(0, 90)}`);
+        }
+      }
+    });
+  }
+  ok('quote balance checked');
+
+  /* 16. engine module loads and core functions exist */
+  const shim2 = path.join(shimDir, 'engine_shim.mjs');
+  fs.writeFileSync(shim2, `export * from '${SRC}/engine.js';\n`);
+  const engine = await import('file://' + shim2);
+  const required = ['candidateToPet', 'tick', 'careFeed', 'careWater', 'careGroom', 'carePlay',
+    'carePet', 'trainPet', 'runContest', 'sendAdventure', 'collectAdventure', 'exportPet',
+    'importPet', 'seedDemoPet', 'claimUnlocks', 'seasonQuests', 'bookState', 'storeRoster'];
+  for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
+  ok('engine exports complete');
+
+  /* 17. a full pet lifecycle runs without throwing */
+  try {
+    const rosterList = engine.storeRoster('2026-01-01');
+    if (!rosterList.length) fail('store roster is empty');
+    for (const c of rosterList.slice(0, 12)) {
+      const pet = engine.candidateToPet(c, { name: 'Test', owner: { id: 'o', name: 'O' } });
+      engine.tick(pet);
+      engine.careFeed(pet, 'kibble');
+      engine.careWater(pet);
+      engine.careGroom(pet, 'brush');
+      engine.careGroom(pet, 'wash');
+      engine.carePlay(pet, { game: 'fetch', score: 80, won: true });
+      engine.carePet(pet);
+      engine.careSleep(pet);
+      engine.trainPet(pet, 'sit');
+      engine.runContest(pet, 'obedience');
+      engine.sendAdventure(pet, 'meadow');
+      pet.adventure.dueAt = 0;
+      engine.collectAdventure(pet);
+      engine.claimUnlocks(pet);
+      engine.seasonQuests(pet);
+      const json = engine.exportString(pet);
+      const back = engine.importPet(json);
+      if (!back.ok) fail(`import failed for ${c.breedId}: ${back.errors.join(', ')}`);
+      // simulate a long absence
+      pet.care.lastTick = Date.now() - 1000 * 60 * 60 * 240;
+      engine.tick(pet);
+      const n = pet.care.needs;
+      for (const k of Object.keys(n)) {
+        if (typeof n[k] !== 'number' || Number.isNaN(n[k])) fail(`need ${k} became NaN after long tick (${c.breedId})`);
+      }
+      if (pet.stage === undefined) fail(`stage lost after tick (${c.breedId})`);
+    }
+  } catch (e) {
+    fail('lifecycle threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('full lifecycle runs for 12 pets');
+
+  /* 18. every breed renders SVG art without throwing */
+  const shim3 = path.join(shimDir, 'art_shim.mjs');
+  fs.writeFileSync(shim3, `export * from '${SRC}/art.js';\n`);
+  const art = await import('file://' + shim3);
+  for (const b of BREEDS) {
+    for (const stageId of ['newborn', 'young', 'adult']) {
+      for (const mood of ['happy', 'sad', 'sleepy', 'hungry', 'content']) {
+        let svg;
+        try {
+          svg = art.petSVG(b, { stageId, mood, scruffy: 0.5, dirt: 0.4 });
+        } catch (e) {
+          fail(`art threw for ${b.id}/${stageId}/${mood}: ${e.message}`);
+          continue;
+        }
+        if (!svg.startsWith('<svg')) fail(`art for ${b.id} did not return svg`);
+        if (svg.includes('NaN')) fail(`art for ${b.id}/${stageId}/${mood} produced NaN in SVG`);
+        if (svg.includes('undefined')) fail(`art for ${b.id}/${stageId}/${mood} produced "undefined" in SVG`);
+      }
+    }
+    try {
+      const head = art.petHeadSVG(b, { stageId: 'adult' });
+      if (head.includes('NaN') || head.includes('undefined')) fail(`head art for ${b.id} produced NaN/undefined`);
+    } catch (e) {
+      fail(`head art threw for ${b.id}: ${e.message}`);
+    }
+  }
+  ok(`art renders for all ${BREEDS.length} breeds across stages and moods`);
+
+  /* 19. scenes render */
+  const shim4 = path.join(shimDir, 'scenes_shim.mjs');
+  fs.writeFileSync(shim4, `export * from '${SRC}/scenes.js';\n`);
+  const scenes = await import('file://' + shim4);
+  for (const id of Object.keys(SCENES)) {
+    for (const phase of ['dawn', 'day', 'dusk', 'night']) {
+      let svg;
+      try { svg = scenes.sceneSVG(id, phase); } catch (e) { fail(`scene ${id}/${phase} threw: ${e.message}`); continue; }
+      if (svg.includes('NaN') || svg.includes('undefined')) fail(`scene ${id}/${phase} produced NaN/undefined`);
+      if (!svg.includes('<svg')) fail(`scene ${id}/${phase} not svg`);
+    }
+  }
+  for (const spot of ADVENTURE_SPOTS) {
+    for (const phase of ['day', 'night']) {
+      const svg = scenes.spotArt(spot.id, phase);
+      if (svg.includes('undefined')) fail(`spotArt ${spot.id}/${phase} produced undefined`);
+    }
+  }
+  ok('scenes and spot art render for every phase');
+
+  console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((e) => { console.error('validator crashed:', e); process.exit(2); });
