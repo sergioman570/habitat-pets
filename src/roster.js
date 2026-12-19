@@ -138,6 +138,7 @@ export const TRAITS = {
   sturdy: { label: 'Sturdy', note: 'Shrugs off neglect faster.' },
   mumbler: { label: 'Quiet type', note: 'Says less, means more.' },
   dramatic: { label: 'Theatrical', note: 'Reacts to everything, recovers fast.' },
+  velcro: { label: 'Velcro', note: 'Stays close, bonds faster, handles time apart worst.' },
 };
 
 export const TRAIT_KEYS = Object.keys(TRAITS);

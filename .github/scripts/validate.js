@@ -184,24 +184,27 @@ async function main() {
   }
   ok('games all mounted');
 
-  /* 15. no unescaped apostrophes inside single-quoted strings (the boot bug) */
+  /* 15. no unescaped apostrophes inside single-quoted strings (the boot bug).
+     Strip comments and template literals first, then count single quotes on
+     the remaining code. Template literals may legitimately contain apostrophes. */
   const files = fs.readdirSync(SRC).filter((f) => f.endsWith('.js'));
   for (const f of files) {
-    const src = read(f);
+    let src = read(f);
+    // remove block comments
+    src = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+    // remove line comments (but not the // inside a string)
+    src = src.replace(/(^|[^:'"\\])\/\/[^\n]*/g, (m, p) => p + ' '.repeat(m.length - p.length));
+    // remove template literals, keeping their newlines
+    src = src.replace(/`(?:[^`\\]|\\.)*`/g, (m) => m.replace(/[^\n]/g, ' '));
+
     const lines = src.split('\n');
     lines.forEach((line, i) => {
-      // crude but effective: a single-quoted string containing an odd apostrophe
-      const m = line.match(/'([^'\\]|\\.)*'?/g);
-      // count unescaped single quotes on the line
       let q = 0;
       for (let c = 0; c < line.length; c++) {
         if (line[c] === "'" && line[c - 1] !== '\\') q++;
       }
-      if (q % 2 !== 0 && !line.trim().startsWith('//') && !line.trim().startsWith('*')) {
-        // template literals and regex can legitimately be odd; flag for review only
-        if (!line.includes('`') && !line.includes('\\u2019')) {
-          fail(`${f}:${i + 1} odd number of single quotes (possible unescaped apostrophe): ${line.trim().slice(0, 90)}`);
-        }
+      if (q % 2 !== 0) {
+        fail(`${f}:${i + 1} odd number of single quotes (possible unescaped apostrophe): ${line.trim().slice(0, 90)}`);
       }
     });
   }

@@ -288,18 +288,24 @@ function darkenHex(c, t) {
   const [r, g, b] = hexToRgb(c);
   return rgbToHex(r * (1 - t), g * (1 - t), b * (1 - t));
 }
+function mixHex(a, b, t) {
+  const [r1, g1, b1] = hexToRgb(a);
+  const [r2, g2, b2] = hexToRgb(b);
+  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
 
 /* small adventure spot illustrations */
 export function spotArt(spotId, phase = 'day') {
   const night = phase === 'night';
+  const dusk = phase === 'dusk' || phase === 'dawn';
   const tint = {
     meadow: night ? '#3f5a44' : '#a9c47a',
     creekside: night ? '#3f5a6a' : '#8fc0d4',
     oldorchard: night ? '#4a3d2a' : '#d9a85c',
     hilltop: night ? '#3a4458' : '#b9c9d9',
   }[spotId] || '#a9c47a';
-  const skyTop = night ? '#2c3c55' : lightenHex(tint, 0.55);
-  const skyBot = night ? '#4a5a72' : lightenHex(tint, 0.78);
+  const skyTop = night ? '#2c3c55' : dusk ? lightenHex(tint, 0.32) : lightenHex(tint, 0.55);
+  const skyBot = night ? '#4a5a72' : dusk ? mixHex(tint, '#f3cfae', 0.6) : lightenHex(tint, 0.78);
   let detail = '';
   if (spotId === 'meadow') {
     detail = `<path d="M0 74 q 40 -16 88 -2 q 44 -18 96 4 v 22 H0 Z" fill="${darkenHex(tint, 0.16)}"/>
@@ -316,11 +322,13 @@ export function spotArt(spotId, phase = 'day') {
       <circle cx="46" cy="54" r="14" fill="${darkenHex(tint, 0.1)}"/>
       <circle cx="34" cy="88" r="4.4" fill="#c96b4a" opacity="0.85"/>
       <circle cx="52" cy="92" r="3.6" fill="#c96b4a" opacity="0.7"/>`;
-  } else {
+  } else if (spotId === 'hilltop') {
     detail = `<path d="M0 70 q 30 -24 62 -10 q 26 -20 54 2 q 30 -14 84 8 v 26 H0 Z" fill="${darkenHex(tint, 0.2)}"/>
       <rect x="112" y="58" width="52" height="4" rx="2" fill="${darkenHex(tint, 0.42)}"/>
       <path d="M120 62v14M156 62v14" stroke="${darkenHex(tint, 0.42)}" stroke-width="3"/>
       <circle cx="42" cy="34" r="9" fill="${night ? '#dfe7f2' : '#f7d98a'}"/>`;
+  } else {
+    detail = `<path d="M0 74 q 60 -14 110 0 q 50 -10 90 4 v 22 H0 Z" fill="${darkenHex(tint, 0.18)}"/>`;
   }
   return `<svg viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs><linearGradient id="sa${spotId}" x1="0" y1="0" x2="0" y2="1">
