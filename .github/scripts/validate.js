@@ -185,30 +185,73 @@ async function main() {
   ok('games all mounted');
 
   /* 15. no unescaped apostrophes inside single-quoted strings (the boot bug).
-     Strip comments and template literals first, then count single quotes on
-     the remaining code. Template literals may legitimately contain apostrophes. */
-  const files = fs.readdirSync(SRC).filter((f) => f.endsWith('.js'));
-  for (const f of files) {
-    let src = read(f);
-    // remove block comments
-    src = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
-    // remove line comments (but not the // inside a string)
-    src = src.replace(/(^|[^:'"\\])\/\/[^\n]*/g, (m, p) => p + ' '.repeat(m.length - p.length));
-    // remove template literals, keeping their newlines
-    src = src.replace(/`(?:[^`\\]|\\.)*`/g, (m) => m.replace(/[^\n]/g, ' '));
+     A real state machine, because the source is full of multi-line template
+     literals that legitimately contain apostrophes. We count single quotes
+     only while in CODE state, where they must pair up. */
+  function scanQuotes(src, file) {
+    let i = 0;
+    let line = 1;
+    // states: code, sq, dq, tpl, lineComment, blockComment
+    let st = 'code';
+    let tplDepth = 0;      // ${ } nesting inside a template
+    let sqOpenAt = 0;
+    const n = src.length;
+    while (i < n) {
+      const c = src[i];
+      const nx = src[i + 1];
+      if (c === '\n') line++;
 
-    const lines = src.split('\n');
-    lines.forEach((line, i) => {
-      let q = 0;
-      for (let c = 0; c < line.length; c++) {
-        if (line[c] === "'" && line[c - 1] !== '\\') q++;
+      if (st === 'code') {
+        if (c === '/' && nx === '/') { st = 'lineComment'; i += 2; continue; }
+        if (c === '/' && nx === '*') { st = 'blockComment'; i += 2; continue; }
+        if (c === "'") { st = 'sq'; sqOpenAt = line; i++; continue; }
+        if (c === '"') { st = 'dq'; i++; continue; }
+        if (c === '`') { st = 'tpl'; tplDepth = 0; i++; continue; }
+        i++; continue;
       }
-      if (q % 2 !== 0) {
-        fail(`${f}:${i + 1} odd number of single quotes (possible unescaped apostrophe): ${line.trim().slice(0, 90)}`);
+      if (st === 'lineComment') {
+        if (c === '\n') st = 'code';
+        i++; continue;
       }
-    });
+      if (st === 'blockComment') {
+        if (c === '*' && nx === '/') { st = 'code'; i += 2; continue; }
+        i++; continue;
+      }
+      if (st === 'sq') {
+        if (c === '\\') { i += 2; continue; }
+        if (c === "'") { st = 'code'; i++; continue; }
+        // an unescaped newline inside a single-quoted string is the bug
+        if (c === '\n') {
+          fail(`${file}:${line} unterminated single-quoted string starting on line ${sqOpenAt}`);
+          return;
+        }
+        i++; continue;
+      }
+      if (st === 'dq') {
+        if (c === '\\') { i += 2; continue; }
+        if (c === '"') { st = 'code'; i++; continue; }
+        i++; continue;
+      }
+      if (st === 'tpl') {
+        if (c === '\\') { i += 2; continue; }
+        if (c === '$' && nx === '{') { tplDepth++; i += 2; continue; }
+        if (c === '}' && tplDepth > 0) { tplDepth--; i++; continue; }
+        // inside ${...} we are back to code, so recurse the counting
+        if (tplDepth > 0) {
+          if (c === "'") { st = 'sq'; sqOpenAt = line; i++; continue; }
+          if (c === '"') { st = 'dq'; i++; continue; }
+          if (c === '`') { /* nested template: treat as code-ish, skip */ i++; continue; }
+        }
+        if (c === '`' && tplDepth === 0) { st = 'code'; i++; continue; }
+        i++; continue;
+      }
+    }
+    if (st === 'sq') fail(`${file}: unterminated single-quoted string starting on line ${sqOpenAt}`);
   }
-  ok('quote balance checked');
+
+  const files = fs.readdirSync(SRC).filter((f) => f.endsWith('.js'));
+  for (const f of files) scanQuotes(read(f), f);
+  ok('string literals are all terminated');
 
   /* 16. engine module loads and core functions exist */
   const shim2 = path.join(shimDir, 'engine_shim.mjs');
