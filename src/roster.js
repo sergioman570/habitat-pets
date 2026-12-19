@@ -137,7 +137,6 @@ export const TRAITS = {
   earlybird: { label: 'Early-bird', note: 'Happiest at sunrise.' },
   sturdy: { label: 'Sturdy', note: 'Shrugs off neglect faster.' },
   mumbler: { label: 'Quiet type', note: 'Says less, means more.' },
-  dramatic: { label: 'Theatrical', note: 'Reacts to everything, recovers fast.' },
   velcro: { label: 'Velcro', note: 'Stays close, bonds faster, handles time apart worst.' },
 };
 
