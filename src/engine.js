@@ -187,13 +187,17 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     adventure: null,
     adventuresDone: 0,
     walkLog: [],
+    rhythm: {
+      windDownDay: null, windDownAt: null,
+      disturbedUntil: null, nightDay: null, nightWakes: 0,
+    },
     journal: [{ at: t, kind: 'adopted', text: `Adopted from the Habitat pet store. Named ${name || 'Unnamed'}.` }],
     counters: {
       feeds: 0, waters: 0, brushes: 0, washes: 0, plays: 0, pets: 0, trains: 0,
       fetchWins: 0, findWins: 0, weaveWins: 0, contestWins: 0, contests: 0,
       adventures: 0, tricksLearned: 0, trickLevel2: 0, gardenVisits: 0,
       eveningContests: 0, showPlaces: 0, midnightVisits: 0, crossings: 1,
-      cozyMinutes: 0, daysCared: 0, walks: 0, lies: 0,
+      cozyMinutes: 0, daysCared: 0, walks: 0, lies: 0, windDowns: 0,
     },
     seasons: { active: null, completed: [], progress: {} },
     times: {
@@ -331,6 +335,18 @@ export function tick(pet, opts = {}) {
     }
   }
   pet.care.daysTogether = Math.floor((t - pet.times.createdAt) / (24 * HOUR));
+  /* the shape of the day: the first tick of a night records that the pet
+     went to sleep in their spot (a disturbance is noted when it happens) */
+  const atDate = new Date(t);
+  const partNow = dayPartOfMinute(atDate.getHours() * 60 + atDate.getMinutes());
+  pet.rhythm = pet.rhythm || {};
+  if (partNow === 'night') {
+    const nk = nightKey(t);
+    if (pet.rhythm.nightDay !== nk) {
+      pet.rhythm.nightDay = nk;
+      pushJournal(pet, 'night', `${pet.name} found their spot and went to sleep for the night.`);
+    }
+  }
   if (elapsed > HOUR * 3) events.push({ type: 'returned', awayMs: elapsed });
   return { advancedMs: elapsed, events };
 }
@@ -341,11 +357,110 @@ export function pushJournal(pet, kind, text, at) {
   if (pet.journal.length > 220) pet.journal.length = 220;
 }
 
+/* ------------------------------------------------------------ the shape of a day */
+/* A day has four parts of its own, so the pet has a morning, an afternoon, an
+   evening to settle into and a night to sleep through. */
+
+export function dayPartOfMinute(minuteOfDay) {
+  const h = minuteOfDay / 60;
+  if (h >= 5 && h < 12) return 'morning';
+  if (h >= 12 && h < 17) return 'afternoon';
+  if (h >= 17 && h < 20.5) return 'evening';
+  return 'night';
+}
+
+export function dayPart(pet) {
+  return dayPartOfMinute(petMinuteOfDay(pet));
+}
+
+export function dayPartLabel(part) {
+  return { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' }[part] || 'Today';
+}
+
+function localDayKey(t) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function nightKey(t) {
+  const d = new Date(t);
+  if (d.getHours() < 5) d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/* disturbed: the quiet night sleep was broken by a hand or a care action */
+export function isDisturbed(pet) {
+  return !!(pet.rhythm && pet.rhythm.disturbedUntil && petNow(pet) < pet.rhythm.disturbedUntil);
+}
+
+function napActive(pet) {
+  return !!(pet.care.asleepUntil && petNow(pet) < pet.care.asleepUntil);
+}
+
+/* quiet night: asleep in their spot, unless disturbed */
+export function isQuietNight(pet) {
+  return dayPart(pet) === 'night' && !isDisturbed(pet);
+}
+
+export function isAsleep(pet) {
+  if (isQuietNight(pet)) return true;
+  return napActive(pet) && (dayPart(pet) !== 'night' || !isDisturbed(pet));
+}
+
+export function isSettledForNight(pet) {
+  if (!pet.rhythm || !pet.rhythm.windDownDay) return false;
+  const part = dayPart(pet);
+  if (part !== 'evening' && part !== 'night') return false;
+  const t = petNow(pet);
+  if (pet.rhythm.windDownDay === localDayKey(t)) return true;
+  const d = new Date(t);
+  if (d.getHours() < 5) return pet.rhythm.windDownDay === localDayKey(t - 24 * 3600 * 1000);
+  return false;
+}
+
+export function eveningWindDownOpen(pet) {
+  return dayPart(pet) === 'evening' && !isSettledForNight(pet) && !isCozy(pet);
+}
+
+/* the evening wind-down: lamps low, one last look round, and the spot */
+export function careWindDown(pet) {
+  const t = petNow(pet);
+  const part = dayPart(pet);
+  if (part !== 'evening' && part !== 'night') {
+    return { text: 'The wind-down belongs to the evening.', early: true };
+  }
+  const key = localDayKey(t);
+  if ((pet.rhythm && pet.rhythm.windDownDay === key) || isSettledForNight(pet)) {
+    return { text: `${pet.name} is already settled for the night.`, already: true };
+  }
+  pet.rhythm = pet.rhythm || {};
+  pet.rhythm.windDownDay = key;
+  pet.rhythm.windDownAt = t;
+  const n = pet.care.needs;
+  n.happiness = clamp(n.happiness + 4);
+  n.energy = clamp(n.energy + 2);
+  addBond(pet, 1.8);
+  pet.counters.windDowns = (pet.counters.windDowns || 0) + 1;
+  pushJournal(pet, 'care', `Evening wind-down: lamps low, curtains drawn, ${pet.name} settled in their spot.`);
+  return { text: `${pet.name} is settling down for the night.` };
+}
+
+function noteDisturbance(pet) {
+  if (isCozy(pet)) return;
+  if (dayPart(pet) !== 'night') return;
+  if (isDisturbed(pet)) return;
+  const t = petNow(pet);
+  pet.rhythm = pet.rhythm || {};
+  pet.rhythm.disturbedUntil = t + 10 * 60 * 1000;
+  pet.rhythm.nightWakes = (pet.rhythm.nightWakes || 0) + 1;
+  pushJournal(pet, 'night', `${pet.name} stirred when you came close.`);
+}
+
 /* ------------------------------------------------------------ state read */
 
 export function overallMood(pet) {
   const n = pet.care.needs;
-  if (pet.care.asleepUntil && petNow(pet) < pet.care.asleepUntil) return 'sleepy';
+  if (isAsleep(pet)) return 'sleepy';
   const worst = Math.min(n.hunger, n.thirst, n.cleanliness, n.energy, n.happiness);
   if (n.energy < 18) return 'sleepy';
   if (n.hunger < 26) return 'hungry';
@@ -354,7 +469,10 @@ export function overallMood(pet) {
   return 'content';
 }
 
-export function moodLine(pet, timeOfDay) {
+export function moodLine(pet, partInput) {
+  const part = partInput || dayPart(pet);
+  if (isQuietNight(pet)) return pick(SPEECH.quietNight);
+  if (part === 'night' && isDisturbed(pet)) return pick(SPEECH.disturbed);
   const mood = overallMood(pet);
   const n = pet.care.needs;
   if (mood === 'sleepy') return pick(SPEECH.asleep);
@@ -364,8 +482,17 @@ export function moodLine(pet, timeOfDay) {
     if (n.thirst < 26) return pick(SPEECH.thirsty);
     return pick(SPEECH.sad);
   }
-  if (mood === 'happy') return pick(SPEECH.happy);
-  const slot = timeOfDay === 'morning' ? SPEECH.greetMorning : timeOfDay === 'night' ? SPEECH.greetNight : SPEECH.greetDay;
+  if (mood === 'happy') {
+    const happySlot = {
+      morning: SPEECH.happyMorning, afternoon: SPEECH.happyAfternoon,
+      evening: SPEECH.happyEvening, night: SPEECH.happy,
+    }[part];
+    return pick(happySlot || SPEECH.happy);
+  }
+  const slot = {
+    morning: SPEECH.greetMorning, afternoon: SPEECH.greetAfternoon,
+    evening: SPEECH.greetEvening, night: SPEECH.greetNight,
+  }[part] || SPEECH.greetDay;
   return pick(slot);
 }
 
@@ -404,6 +531,7 @@ function markAction(pet, key) {
     pet.care.lastCareDay = dayKey;
     pet.counters.daysCared = (pet.counters.daysCared || 0) + 1;
   }
+  if (key !== 'sleep') noteDisturbance(pet);
 }
 
 function addBond(pet, amount) {
@@ -955,9 +1083,9 @@ export function memoryCloseness(pet) {
 
 export function greetingFor(pet, phase) {
   const mood = overallMood(pet);
-  const timeOfDay = phase === 'dawn' ? 'morning' : phase === 'night' ? 'night' : 'day';
+  const part = dayPart(pet);
   const p = personalityOf(pet);
-  const base = moodLine(pet, timeOfDay);
+  const base = moodLine(pet, part);
   const mem = memoryCloseness(pet);
   const nameUse = mem > 50 ? `${pet.resident.name}. ` : '';
   return { line: base, nameUse, mood, personality: p.label };
@@ -970,6 +1098,7 @@ export function exportPet(pet) {
   // strip transient UI-only fields
   delete clone.care.asleepUntil;
   delete clone.care.cozyUntil;
+  if (clone.rhythm) delete clone.rhythm.disturbedUntil;
   clone.care.lastTick = petNow(pet);
   clone.exportedAt = now();
   clone.format = RECORD_FORMAT;
@@ -1021,6 +1150,8 @@ export function importPet(raw) {
   merged.unlocks = Array.isArray(obj.unlocks) ? obj.unlocks : [];
   merged.walkLog = Array.isArray(obj.walkLog) ? obj.walkLog.slice(0, 30) : [];
   merged.care.cozyUntil = null;
+  merged.rhythm = deepMerge(base.rhythm, obj.rhythm || {});
+  merged.rhythm.disturbedUntil = null;
   merged.lineage = obj.lineage || { parents: [], grandparents: [], origin: 'imported' };
   if (!merged.lineage.parents) merged.lineage.parents = [];
   if (!merged.lineage.grandparents) merged.lineage.grandparents = [];

@@ -1198,6 +1198,47 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 }
 .growth-row__av svg { width: 100%; height: 100%; }
 
+.pet-wrap[data-behaviour="settle"] .pet-svg { animation: manner-settle 3.6s ease-in-out infinite; }
+@keyframes manner-settle {
+  0%, 100% { transform: translateY(4px) rotate(0deg) scale(1, 0.99); }
+  30% { transform: translateY(7px) rotate(-2.4deg) scale(1.005, 0.975); }
+  60% { transform: translateY(5px) rotate(1.6deg) scale(1, 0.985); }
+}
+
+/* ---------- evening wind-down and quiet night ---------- */
+.winddown-card {
+  border-color: rgba(139, 123, 184, 0.42);
+  background: linear-gradient(180deg, rgba(139, 123, 184, 0.13), rgba(232, 176, 75, 0.05));
+}
+.winddown-card.is-settled {
+  border-color: rgba(125, 154, 107, 0.45);
+  background: linear-gradient(180deg, rgba(125, 154, 107, 0.1), rgba(139, 123, 184, 0.04));
+}
+.winddown-card__ic {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  flex: none;
+  background: #8b7bb8; color: #fffaf1;
+}
+.winddown-card__ic svg { width: 19px; height: 19px; }
+.night-card {
+  border-color: rgba(127, 169, 196, 0.35);
+  background: linear-gradient(180deg, rgba(44, 60, 85, 0.1), rgba(44, 60, 85, 0.03));
+}
+.night-card.is-awake {
+  border-color: rgba(232, 176, 75, 0.45);
+  background: linear-gradient(180deg, rgba(232, 176, 75, 0.12), rgba(232, 176, 75, 0.03));
+}
+.night-card__ic {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  flex: none;
+  background: #4a5a72; color: #fdf8e8;
+}
+.night-card__ic svg { width: 19px; height: 19px; }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }

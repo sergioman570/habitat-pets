@@ -343,7 +343,9 @@ async function main() {
   const required = ['candidateToPet', 'tick', 'careFeed', 'careWater', 'careGroom', 'carePlay',
     'carePet', 'trainPet', 'runContest', 'sendAdventure', 'collectAdventure', 'exportPet',
     'importPet', 'seedDemoPet', 'claimUnlocks', 'seasonQuests', 'bookState', 'storeRoster',
-    'careLie', 'careGetUp', 'careWalk', 'isCozy'];
+    'careLie', 'careGetUp', 'careWalk', 'isCozy',
+    'dayPartOfMinute', 'dayPart', 'dayPartLabel', 'isDisturbed', 'isQuietNight',
+    'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -451,7 +453,7 @@ async function main() {
       const label = behaviour.behaviourLabel(id);
       if (!label || label === 'moving about') fail(`behaviour ${id}: no readable label`);
     }
-    const expected = ['wander', 'watch', 'groom', 'sniff', 'doze', 'follow', 'nudge'];
+    const expected = ['wander', 'watch', 'groom', 'sniff', 'doze', 'follow', 'nudge', 'settle'];
     for (const id of expected) {
       if (!behaviour.BEHAVIOUR_IDS.includes(id)) fail(`behaviour ${id} is not in the brain`);
     }
@@ -581,6 +583,107 @@ async function main() {
     fail('behaviour brain threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('idle brain chooses mannerisms by mood, stage, personality and time');
+
+  /* 21. the shape of a day: morning, afternoon, evening wind-down, quiet night */
+  try {
+    if (engine.dayPartOfMinute(360) !== 'morning') fail('06:00 should be morning');
+    if (engine.dayPartOfMinute(600) !== 'morning') fail('10:00 should be morning');
+    if (engine.dayPartOfMinute(780) !== 'afternoon') fail('13:00 should be afternoon');
+    if (engine.dayPartOfMinute(1080) !== 'evening') fail('18:00 should be evening');
+    if (engine.dayPartOfMinute(1200) !== 'evening') fail('20:00 should be evening');
+    if (engine.dayPartOfMinute(1260) !== 'night') fail('21:00 should be night');
+    if (engine.dayPartOfMinute(60) !== 'night') fail('01:00 should be night');
+    for (const part of ['morning', 'afternoon', 'evening', 'night']) {
+      if (!engine.dayPartLabel(part) || engine.dayPartLabel(part) === 'Today') fail(`no label for day part ${part}`);
+    }
+
+    /* the home scene lighting follows the real clock */
+    if (scenes.sceneSVG('home', 'night') === scenes.sceneSVG('home', 'day')) fail('home lighting does not change between day and night');
+    if (scenes.sceneSVG('home', 'dawn') === scenes.sceneSVG('home', 'dusk')) fail('home lighting does not change between dawn and dusk');
+
+    const setMinute = (pet, minuteOfDay) => {
+      const d = new Date();
+      const nowMin = d.getHours() * 60 + d.getMinutes();
+      let delta = minuteOfDay - nowMin;
+      if (delta > 720) delta -= 1440;
+      if (delta < -720) delta += 1440;
+      pet.times.clockOffsetMs = delta * 60000;
+    };
+    const dayRoster = engine.storeRoster('2026-01-01');
+    const make = () => {
+      const pet = engine.candidateToPet(dayRoster[1], { name: 'Day', owner: { id: 'o', name: 'O' } });
+      pet.personality = 'gentle';
+      pet.stage = 'adult';
+      pet.traits = [];
+      pet.care.needs = { hunger: 60, thirst: 60, cleanliness: 60, energy: 60, happiness: 60, bond: 30 };
+      return pet;
+    };
+
+    /* greetings change with the part of the day */
+    const a = make();
+    setMinute(a, 540); // 09:00
+    if (engine.dayPart(a) !== 'morning') fail('the pet clock did not land in the morning');
+    if (!SPEECH.greetMorning.includes(engine.moodLine(a))) fail('09:00 line is not a morning greeting');
+    setMinute(a, 780); // 13:00
+    if (!SPEECH.greetAfternoon.includes(engine.moodLine(a))) fail('13:00 line is not an afternoon greeting');
+    setMinute(a, 1080); // 18:00
+    if (!SPEECH.greetEvening.includes(engine.moodLine(a))) fail('18:00 line is not an evening greeting');
+
+    /* the evening wind-down settles the pet, once per evening */
+    if (!engine.eveningWindDownOpen(a)) fail('the wind-down should be open in the evening');
+    const wd = engine.careWindDown(a);
+    if (!wd || wd.early) fail('the wind-down was refused in the evening');
+    if (!engine.isSettledForNight(a)) fail('the wind-down did not settle the pet');
+    if (!(a.counters.windDowns >= 1)) fail('the wind-down was not counted');
+    engine.careWindDown(a);
+    if (a.counters.windDowns !== 1) fail('the wind-down was counted twice in one evening');
+    if (engine.eveningWindDownOpen(a)) fail('the wind-down should close once it is done');
+    const abrain = behaviour.brainFor(a);
+    const astep = behaviour.stepBrain(a, abrain, Date.now(), 16, {});
+    if (astep.state !== 'settle') fail(`a settled evening should settle, got ${astep.state}`);
+
+    /* the quiet night: asleep unless disturbed, then back to sleep */
+    const b = make();
+    setMinute(b, 1320); // 22:00
+    if (engine.dayPart(b) !== 'night') fail('22:00 should be night');
+    if (!engine.isQuietNight(b)) fail('the quiet night should hold at 22:00');
+    if (!engine.isAsleep(b)) fail('a pet should sleep in the quiet night');
+    if (engine.overallMood(b) !== 'sleepy') fail('the quiet night should read as sleepy');
+    if (!SPEECH.quietNight.includes(engine.moodLine(b))) fail('the night line is not a quiet night line');
+    if (engine.isSettledForNight(b)) fail('a pet is not settled until the wind-down is done');
+
+    const bbrain = behaviour.brainFor(b);
+    let bclock = Date.now();
+    const b1 = behaviour.stepBrain(b, bbrain, bclock, 16, {});
+    if (b1.state !== 'doze') fail(`the quiet night should doze, got ${b1.state}`);
+
+    engine.carePet(b); // a hand on the floor disturbs the quiet night
+    if (!engine.isDisturbed(b)) fail('petting did not disturb the quiet night');
+    if (engine.isQuietNight(b)) fail('a disturbed pet is not in the quiet night');
+    if (engine.isAsleep(b)) fail('a disturbed pet should be awake');
+    if (!SPEECH.disturbed.includes(engine.moodLine(b))) fail('the disturbed line is not a disturbed line');
+    bclock += 100;
+    behaviour.stepBrain(b, bbrain, bclock, 16, {});
+    bclock += 900;
+    const b2 = behaviour.stepBrain(b, bbrain, bclock, 16, {});
+    if (b2.state === 'doze') fail('a disturbed pet should wake up');
+
+    b.rhythm.disturbedUntil = 0;
+    bclock += 100;
+    const b3 = behaviour.stepBrain(b, bbrain, bclock, 16, {});
+    if (b3.state !== 'doze') fail(`after the disturbance the pet should sleep again, got ${b3.state}`);
+    if (!engine.isQuietNight(b)) fail('the quiet night did not return after the disturbance');
+
+    /* morning comes and the quiet night ends, and the greeting is a morning one */
+    setMinute(b, 540);
+    if (engine.dayPart(b) !== 'morning') fail('the morning did not arrive');
+    if (engine.isQuietNight(b)) fail('the quiet night should end in the morning');
+    if (engine.isAsleep(b)) fail('the pet should be awake in the morning');
+    if (!SPEECH.greetMorning.includes(engine.moodLine(b))) fail('the morning line is not a morning greeting');
+  } catch (e) {
+    fail('the day shape threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('the day has shape: morning, afternoon, evening wind-down and quiet night');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);

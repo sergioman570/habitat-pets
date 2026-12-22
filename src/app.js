@@ -180,7 +180,7 @@ function onReturn() {
     if (mood === 'sad' || mood === 'hungry') {
       petNotice(pet, E.moodLine(pet), { mood: 'care' });
     } else if (E.isDemoClock(pet) === false) {
-      petNotice(pet, pick(SPEECH.greetDay), { mood: 'care' });
+      petNotice(pet, E.moodLine(pet), { mood: 'care' });
     }
   }
   if (E.adventureReady(pet)) {

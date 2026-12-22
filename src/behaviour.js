@@ -11,7 +11,7 @@
 import { STAGES, pick } from './roster.js';
 import * as E from './engine.js';
 
-export const BEHAVIOUR_IDS = ['wander', 'watch', 'groom', 'sniff', 'doze', 'follow', 'nudge'];
+export const BEHAVIOUR_IDS = ['wander', 'watch', 'groom', 'sniff', 'doze', 'follow', 'nudge', 'settle'];
 
 export const BEHAVIOURS = {
   wander: {
@@ -70,10 +70,18 @@ export const BEHAVIOURS = {
       'A small nudge, because you have been looking at something else.',
     ],
   },
+  settle: {
+    id: 'settle', label: 'Settling down for the evening',
+    lines: [
+      'This is the spot. I am going to be here for the evening.',
+      'Turning once, then down. The day is closing.',
+      'I am settling in. The room can be quiet now.',
+    ],
+  },
 };
 
 /* how fast a behaviour carries the pet across the floor, in room-widths a second */
-const SPEED = { wander: 0.42, follow: 1.1, sniff: 0.5, nudge: 1.0, watch: 0, groom: 0, doze: 0 };
+const SPEED = { wander: 0.42, follow: 1.1, sniff: 0.5, nudge: 1.0, watch: 0, groom: 0, doze: 0, settle: 0.55 };
 
 const RANGE = {
   wander: [8000, 13000],
@@ -83,7 +91,14 @@ const RANGE = {
   doze: [16000, 34000],
   follow: [10000, 18000],
   nudge: [5000, 8000],
+  settle: [11000, 17000],
 };
+
+/* where this pet likes to settle: their spot, the same one every evening */
+function restSpot(pet) {
+  const h = E.hashString(`${pet.id}:rest`);
+  return -0.55 + ((h % 1000) / 1000) * 0.95;
+}
 
 /* ------------------------------------------------------------ environment */
 
@@ -92,10 +107,13 @@ export function behaviourEnv(pet) {
   const t = E.petNow(pet);
   return {
     minute,
+    part: E.dayPartOfMinute(minute),
     phase: E.timeOfDayPhase(minute),
     mood: E.overallMood(pet),
-    asleep: !!(pet.care.asleepUntil && t < pet.care.asleepUntil),
+    asleep: E.isAsleep(pet),
     cozy: !!(pet.care.cozyUntil && t < pet.care.cozyUntil),
+    disturbed: E.isDisturbed(pet),
+    settled: E.isSettledForNight(pet),
   };
 }
 
@@ -103,21 +121,21 @@ export function behaviourEnv(pet) {
 
 const PERSONALITY_PULL = {
   playful: { wander: 1.5, follow: 1.4, nudge: 1.1, doze: 0.75 },
-  calm: { watch: 1.3, doze: 1.2, wander: 0.8, nudge: 0.85 },
+  calm: { watch: 1.3, doze: 1.2, wander: 0.8, nudge: 0.85, settle: 1.2 },
   bold: { nudge: 2.0, follow: 1.4, watch: 0.85, sniff: 1.1 },
   shy: { watch: 1.8, doze: 1.15, nudge: 0.55, follow: 0.75 },
   curious: { sniff: 1.9, wander: 1.25, watch: 0.9 },
-  cuddly: { follow: 1.5, nudge: 1.5, watch: 0.9, wander: 0.8 },
-  proud: { watch: 1.3, groom: 1.45, nudge: 0.6 },
+  cuddly: { follow: 1.5, nudge: 1.5, watch: 0.9, wander: 0.8, settle: 1.15 },
+  proud: { watch: 1.3, groom: 1.45, nudge: 0.6, settle: 0.9 },
   goofy: { wander: 1.4, follow: 1.35, nudge: 1.2 },
-  gentle: { watch: 1.2, groom: 1.15, nudge: 0.9 },
+  gentle: { watch: 1.2, groom: 1.15, nudge: 0.9, settle: 1.05 },
   mischievous: { wander: 1.4, sniff: 1.4, nudge: 0.8 },
-  dignified: { watch: 1.3, groom: 1.35, nudge: 0.6, wander: 0.9 },
+  dignified: { watch: 1.3, groom: 1.35, nudge: 0.6, wander: 0.9, settle: 1.15 },
   chatty: { nudge: 1.5, follow: 1.25, watch: 0.9 },
-  drowsy: { doze: 2.2, follow: 0.7, wander: 0.8 },
+  drowsy: { doze: 2.2, follow: 0.7, wander: 0.8, settle: 1.6 },
   eager: { follow: 1.55, nudge: 1.3, wander: 1.2, doze: 0.7 },
   picky: { groom: 1.4, sniff: 1.3, nudge: 0.7 },
-  velcro: { follow: 1.7, nudge: 1.5, watch: 0.8, sniff: 0.7 },
+  velcro: { follow: 1.7, nudge: 1.5, watch: 0.8, sniff: 0.7, settle: 1.2 },
   dramatic: { nudge: 1.6, watch: 1.2, doze: 1.15, groom: 1.1 },
 };
 
@@ -128,7 +146,7 @@ export function behaviourWeights(pet, env) {
   const e = env || behaviourEnv(pet);
   const n = pet.care.needs;
   const traits = new Set(pet.traits || []);
-  const w = { wander: 1, watch: 1, groom: 1, sniff: 1, doze: 1, follow: 0.6, nudge: 0.8 };
+  const w = { wander: 1, watch: 1, groom: 1, sniff: 1, doze: 1, follow: 0.6, nudge: 0.8, settle: 0.45 };
   const mul = (k, v) => { if (w[k] != null) w[k] *= v; };
 
   /* mood: how the pet feels right now */
@@ -155,12 +173,22 @@ export function behaviourWeights(pet, env) {
   if (e.phase === 'night') {
     mul('doze', 2.4); mul('watch', 1.35); mul('groom', 1.1);
     mul('wander', 0.45); mul('sniff', 0.6); mul('follow', 0.5); mul('nudge', 0.45);
+    mul('settle', 0.5);
   } else if (e.phase === 'dawn') {
     mul('wander', 1.5); mul('sniff', 1.35); mul('watch', 1.1); mul('doze', 0.7);
+    mul('settle', 0.7);
   } else if (e.phase === 'dusk') {
     mul('watch', 1.3); mul('nudge', 1.15); mul('groom', 1.15); mul('wander', 0.75);
+    mul('settle', 3.4);
   } else {
     mul('wander', 1.1); mul('follow', 1.1);
+    mul('settle', 0.6);
+  }
+  /* an evening that has had its wind-down stays settled */
+  if (e.settled && e.phase === 'dusk') { mul('settle', 2.8); mul('nudge', 0.6); mul('wander', 0.6); }
+  /* woken from the quiet night: awake, attentive, not sleepy */
+  if (e.disturbed && e.phase === 'night') {
+    mul('doze', 0.2); mul('settle', 0.3); mul('watch', 1.6); mul('nudge', 1.5); mul('wander', 1.2);
   }
 
   /* the stage: babies cling and sleep, the young investigate everything */
@@ -176,11 +204,11 @@ export function behaviourWeights(pet, env) {
   const pull = PERSONALITY_PULL[pet.personality];
   if (pull) for (const [k, v] of Object.entries(pull)) mul(k, v);
 
-  if (traits.has('snoozer')) mul('doze', 1.4);
-  if (traits.has('velcro')) { mul('follow', 1.4); mul('nudge', 1.3); }
+  if (traits.has('snoozer')) { mul('doze', 1.4); mul('settle', 1.1); }
+  if (traits.has('velcro')) { mul('follow', 1.4); mul('nudge', 1.3); mul('settle', 1.1); }
   if (traits.has('chatterbox')) mul('nudge', 1.2);
   if (traits.has('athletic')) mul('wander', 1.25);
-  if (traits.has('tidy')) mul('groom', 1.4);
+  if (traits.has('tidy')) { mul('groom', 1.4); mul('settle', 1.1); }
   if (traits.has('scavenger')) mul('sniff', 1.4);
   if (traits.has('food-motivated') || traits.has('greedy')) mul('nudge', 1.25);
   if (traits.has('nightowl') && e.phase === 'night') { mul('wander', 1.2); mul('watch', 1.15); mul('doze', 0.7); }
@@ -195,7 +223,7 @@ export function behaviourWeights(pet, env) {
 
   /* asleep: only dozing fits */
   if (e.asleep) {
-    return { wander: 0.05, watch: 0.1, groom: 0.05, sniff: 0.05, doze: 6, follow: 0.05, nudge: 0.03 };
+    return { wander: 0.05, watch: 0.1, groom: 0.05, sniff: 0.05, doze: 6, follow: 0.05, nudge: 0.03, settle: 0.05 };
   }
   return w;
 }
@@ -313,6 +341,8 @@ function enterBehaviour(pet, brain, id, nowMs, opts = {}) {
     brain.targetX = Math.max(-0.86, Math.min(0.86, brain.x + side * 0.3));
   } else if (id === 'nudge') {
     brain.targetX = 0;
+  } else if (id === 'settle') {
+    brain.targetX = Math.max(-0.8, Math.min(0.8, restSpot(pet)));
   } else {
     brain.targetX = brain.x;
   }
@@ -324,7 +354,10 @@ export function ensureBehaviour(pet, nowMs = Date.now()) {
   const brain = brainFor(pet);
   if (!brain.state) {
     const env = behaviourEnv(pet);
-    const id = env.asleep || env.cozy ? 'doze' : chooseBehaviour(pet, { env }).id;
+    let id;
+    if (env.asleep || env.cozy) id = 'doze';
+    else if (env.settled && env.part === 'evening') id = 'settle';
+    else id = chooseBehaviour(pet, { env }).id;
     enterBehaviour(pet, brain, id, nowMs);
   }
   return brain;
@@ -339,19 +372,32 @@ export function stepBrain(pet, brain, nowMs, dtMs = 16, opts = {}) {
   if (opts.fingerActive) env.finger = true;
 
   if (!brain.state) {
-    entered = enterBehaviour(pet, brain, env.asleep || env.cozy ? 'doze' : chooseBehaviour(pet, { env }).id, nowMs, opts);
+    let id;
+    if (env.asleep || env.cozy) id = 'doze';
+    else if (env.settled && env.part === 'evening') id = 'settle';
+    else id = chooseBehaviour(pet, { env }).id;
+    entered = enterBehaviour(pet, brain, id, nowMs, opts);
   } else if (env.asleep && brain.state !== 'doze') {
     entered = enterBehaviour(pet, brain, 'doze', nowMs, opts);
   } else if (opts.cozy && brain.state !== 'doze') {
     entered = enterBehaviour(pet, brain, 'doze', nowMs, opts);
+  } else if (env.settled && env.part === 'evening' && !env.asleep
+    && brain.state !== 'settle' && brain.state !== 'doze') {
+    /* an evening after its wind-down stays settled in the spot */
+    entered = enterBehaviour(pet, brain, 'settle', nowMs, opts);
   } else if (opts.fingerActive && (nowMs - (opts.fingerAt || 0)) < 700
-    && brain.state !== 'follow' && brain.state !== 'doze' && !env.asleep) {
+    && brain.state !== 'follow' && brain.state !== 'doze' && brain.state !== 'settle' && !env.asleep) {
     /* a finger just moved: a bold, eager pet turns to follow it at once;
        a shy or tired one may keep watching instead */
     const w = behaviourWeights(pet, { ...env, finger: true });
     if ((w.follow || 0) >= (w[brain.state] || 0) * 0.85) {
       entered = enterBehaviour(pet, brain, 'follow', nowMs, opts);
     }
+  }
+
+  /* disturbed at night: the quiet sleep breaks after a moment */
+  if (!entered && env.disturbed && brain.state === 'doze' && !opts.cozy && !env.asleep) {
+    if (brain.until > nowMs + 700) brain.until = nowMs + 700;
   }
 
   if (!entered && nowMs >= brain.until) {

@@ -64,12 +64,16 @@ export function homeScreen(ctx) {
   }
   const phase = phaseFor(pet);
   const mood = E.overallMood(pet);
+  const part = E.dayPart(pet);
+  const settledNight = E.isSettledForNight(pet);
+  const disturbedNight = E.isDisturbed(pet);
+  const windDownOpen = E.eveningWindDownOpen(pet);
   const scene = SCENES[pet.home?.scene] || SCENES.home;
   const avail = new Set(E.unlockedScenes(pet).map((s) => s.id));
   const bond = E.bondSummary(pet);
-  const stageP = E.stageProgress(pet);
   const scruff = E.scruffiness(pet);
   const dirt = E.dirtyLevel(pet);
+  const stageP = E.stageProgress(pet);
   const greet = E.greetingFor(pet, phase);
   const brain = B.ensureBehaviour(pet);
   const behaviour = brain.state || 'watch';
@@ -100,7 +104,7 @@ export function homeScreen(ctx) {
             ${petSVG(breedById(pet.breed), {
               stageId: pet.stage,
               mood,
-              sleeping: pet.care.asleepUntil && E.petNow(pet) < pet.care.asleepUntil,
+              sleeping: E.isAsleep(pet),
               accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
               scruffy: scruff,
               dirt,
@@ -114,12 +118,15 @@ export function homeScreen(ctx) {
           ${stageChip(pet)}
         </div>
         <div class="pet-hero__badges">
+          <span class="chip">${esc(E.dayPartLabel(part))}</span>
           ${E.isDemoClock(pet) ? chip('Demo', 'demo') : ''}
           ${pet.flags?.seeded ? chip('Seed pet', 'sun') : ''}
         </div>
         <div class="pet-hero__bubble" id="pet-bubble">${esc(greet.line)}</div>
       </div>
     </div>
+
+    ${dayRhythmCard(pet, { part, windDownOpen, settledNight, disturbedNight, cozy })}
 
     <div class="card pad" style="margin-top:12px">
       <div class="row row--between" style="margin-bottom:8px">
@@ -181,6 +188,65 @@ function careButton(act, ic, label, urgent) {
   </button>`;
 }
 
+/* the shape of the day: the wind-down at evening, a settled evening, and the
+   quiet night where the pet sleeps unless disturbed */
+function dayRhythmCard(pet, state) {
+  const { part, windDownOpen, settledNight, disturbedNight, cozy } = state;
+  if (cozy) return '';
+  if (part === 'evening') {
+    if (windDownOpen) {
+      return `<div class="card pad winddown-card" style="margin-top:12px" id="winddown-card">
+        <div class="row" style="gap:10px">
+          <div class="winddown-card__ic">${icon('moon')}</div>
+          <div class="grow">
+            <div style="font-weight:700;font-size:14px">Evening wind-down</div>
+            <div class="tiny faint">The light is going. Lamps low, one last look round the room, and ${esc(pet.name)} finds their spot.</div>
+          </div>
+          <button class="btn btn--primary btn--sm" data-act="winddown">Wind down</button>
+        </div>
+      </div>`;
+    }
+    if (settledNight) {
+      return `<div class="card pad winddown-card is-settled" style="margin-top:12px">
+        <div class="row" style="gap:10px">
+          <div class="winddown-card__ic">${icon('moon')}</div>
+          <div class="grow">
+            <div style="font-weight:700;font-size:14px">Settled for the night</div>
+            <div class="tiny faint">${esc(pet.name)} is in their spot and the room is low and quiet. The night will take it from here.</div>
+          </div>
+          ${chip('Settled', 'sage')}
+        </div>
+      </div>`;
+    }
+    return '';
+  }
+  if (part === 'night') {
+    if (disturbedNight) {
+      return `<div class="card pad night-card is-awake" style="margin-top:12px">
+        <div class="row" style="gap:10px">
+          <div class="night-card__ic">${icon('moon')}</div>
+          <div class="grow">
+            <div style="font-weight:700;font-size:14px">Awake for a moment</div>
+            <div class="tiny faint">${esc(pet.name)} stirred when you came close. They will settle back into the quiet night shortly.</div>
+          </div>
+          ${chip('Awake', 'sun')}
+        </div>
+      </div>`;
+    }
+    return `<div class="card pad night-card" style="margin-top:12px">
+      <div class="row" style="gap:10px">
+        <div class="night-card__ic">${icon('moon')}</div>
+        <div class="grow">
+          <div style="font-weight:700;font-size:14px">Quiet night</div>
+          <div class="tiny faint">${esc(pet.name)} is asleep in their spot. A hand will disturb them; nothing else needs doing.</div>
+        </div>
+        ${chip('Asleep', 'sky')}
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
 function adventureSummary(pet) {
   if (!pet.adventure) return '';
   const ready = E.adventureReady(pet);
@@ -238,7 +304,7 @@ function mountHome(root, ctx) {
   const bubble = root.querySelector('#pet-bubble');
   const wrap = root.querySelector('#pet-wrap');
 
-  const bubbleLines = [E.moodLine(pet, phaseFor(pet) === 'dawn' ? 'morning' : phaseFor(pet) === 'night' ? 'night' : 'day')];
+  const bubbleLines = [E.moodLine(pet)];
   let bubbleIdx = 0;
   if (bubble) {
     bubble.addEventListener('click', () => {
@@ -248,7 +314,7 @@ function mountHome(root, ctx) {
     // slowly rotate pet-voiced lines while the screen is open
     const rotate = setInterval(() => {
       if (!document.body.contains(bubble)) { clearInterval(rotate); return; }
-      const line = E.moodLine(pet, phaseFor(pet) === 'dawn' ? 'morning' : phaseFor(pet) === 'night' ? 'night' : 'day');
+      const line = E.moodLine(pet);
       bubble.style.animation = 'none';
       void bubble.offsetWidth;
       bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -285,6 +351,22 @@ function mountHome(root, ctx) {
   root.querySelector('[data-act="getup"]')?.addEventListener('click', () => {
     E.careGetUp(pet);
     sfx('tap');
+    ctx.save();
+    ctx.rerenderSoft();
+  });
+  root.querySelector('[data-act="winddown"]')?.addEventListener('click', () => {
+    const res = E.careWindDown(pet);
+    if (!res || res.early) {
+      toast(esc((res && res.text) || 'The wind-down belongs to the evening.'), { kind: 'care' });
+      return;
+    }
+    if (res.already) {
+      ctx.rerenderSoft();
+      return;
+    }
+    sfx('sleep');
+    haptic('light');
+    petNotice(pet, pick(SPEECH.windDown), { mood: 'care' });
     ctx.save();
     ctx.rerenderSoft();
   });
@@ -333,6 +415,9 @@ function mountBrain(root, ctx, stage, wrap) {
   let last = performance.now();
   let lastZzz = 0;
   let lastCozy = 0;
+  let lastRhythmCheck = 0;
+  let lastPart = E.dayPart(pet);
+  let lastPhase = phaseFor(pet);
 
   const step = (t) => {
     if (!document.body.contains(wrap) || !document.body.contains(stage)) return;
@@ -397,6 +482,19 @@ function mountBrain(root, ctx, stage, wrap) {
       }
     }
 
+    /* the shape of the day moves with the real clock: when the part of the
+       day or the scene lighting changes, the room is redrawn so the light,
+       the cards and what the pet says follow it */
+    if (now - lastRhythmCheck > 1000) {
+      lastRhythmCheck = now;
+      const curPart = E.dayPart(pet);
+      const curPhase = phaseFor(pet);
+      if (curPart !== lastPart || curPhase !== lastPhase) {
+        ctx.rerenderSoft();
+        return;
+      }
+    }
+
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -418,6 +516,7 @@ function doPetting(root, ctx, e) {
     wrap.classList.add('is-petted');
     setTimeout(() => wrap.classList.remove('is-petted'), 520);
   }
+  const wasQuietNight = E.isQuietNight(pet) && !E.isCozy(pet);
   const res = E.carePet(pet);
   ctx.save();
   sfx('pet');
@@ -425,7 +524,14 @@ function doPetting(root, ctx, e) {
   fxAt(root, e.clientX, e.clientY, '\u2764\ufe0f');
   if (Math.random() < 0.35) fxAt(root, e.clientX + (Math.random() * 30 - 15), e.clientY + 10, '\u2728', 'fx-spark');
   const bubble = root.querySelector('#pet-bubble');
-  if (bubble) bubble.textContent = pick(SPEECH.pet);
+  if (bubble) bubble.textContent = wasQuietNight ? pick(SPEECH.wokeNight) : pick(SPEECH.pet);
+  if (wasQuietNight) {
+    /* a hand on the floor in the quiet night wakes the pet for a while */
+    petNotice(pet, pick(SPEECH.disturbed), { mood: 'care' });
+    setTimeout(() => {
+      if (document.body.contains(root)) ctx.rerenderSoft();
+    }, 320);
+  }
   refreshMeters(root, pet);
   // switching moods live
   const moodWrap = root.querySelector('#pet-wrap');

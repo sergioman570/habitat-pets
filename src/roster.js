@@ -653,8 +653,18 @@ export const SPEECH = {
     'Hello hello. Sit down. Put your hands where I can reach them.',
     'I have been thinking about you and also about lunch.',
   ],
+  greetAfternoon: [
+    'Afternoon. I have been in charge of the house since lunch and it is all still standing.',
+    'Oh hello. The middle of the day is when I do my best supervising. You missed the start of it.',
+    'You came back. I was just doing my rounds of the afternoon.',
+  ],
+  greetEvening: [
+    'The light is going. You are here for the good bit of the evening.',
+    'Evening. The lamps are on and I am starting to think about my spot.',
+    'The day is closing. Sit down. This is the quiet part.',
+  ],
   greetNight: [
-    'It\u2019s late. I was waiting anyway.',
+    'It is late. I was keeping the quiet for you.',
     'Shh, everything is quiet. Come and be quiet with me.',
     'I do my best thinking after dark. You?',
   ],
@@ -684,6 +694,18 @@ export const SPEECH = {
     'This is a very good day and I have decided you are the reason.',
     'I could run. I could run right now. Should I run?',
   ],
+  happyMorning: [
+    'Morning! Everything is new and I have already checked most of it.',
+    'This is a very good morning and I have decided you are the reason.',
+  ],
+  happyAfternoon: [
+    'This is a very good afternoon and I have decided you are the reason.',
+    'I could run. The afternoon is long enough for it. Should I run?',
+  ],
+  happyEvening: [
+    'This is a very good evening and the room is warm and you are in it.',
+    'The light is lovely and I am extremely pleased with how the day went.',
+  ],
   pet: [
     'Right there. Yes. Do not stop. I will tell you when.',
     'That is the spot. That has always been the spot.',
@@ -702,6 +724,30 @@ export const SPEECH = {
     'I am going to lie down right here beside you. Do not move.',
     'Yes. This. This is exactly what the floor is for.',
     'I will be very still and very close. That is all.',
+  ],
+  windDown: [
+    'The light is going. I am going to find my spot and be very still there.',
+    'Evening. One last look round the room, and then my spot.',
+    'I am starting to settle. Keep the lamps low, please.',
+  ],
+  settled: [
+    'This is my spot. I am here for the evening now.',
+    'The room is low and quiet. I have decided to stay exactly here.',
+  ],
+  quietNight: [
+    'Asleep. One eye is open. Barely.',
+    'It is the quiet part of the night. Do not turn on the big light.',
+    'I am asleep in my spot. If the floor creaks, I will hear it.',
+  ],
+  disturbed: [
+    'Oh. Hello. I was asleep. I am awake now, apparently.',
+    'I was having a very good sleep and then you came close.',
+    'Hello. The night is still quiet. I am just looking at you for now.',
+  ],
+  wokeNight: [
+    'Mm. I was asleep. That was nice, though.',
+    'Oh. You. I was in the middle of a good dream about the garden.',
+    'Hello. I am awake. It is still the quiet part of the night.',
   ],
   playStart: ['Finally. Let\u2019s go.', 'I have been ready since breakfast.'],
   trickSuccess: [
