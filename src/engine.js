@@ -489,6 +489,7 @@ export function moodLine(pet, partInput) {
     }[part];
     return pick(happySlot || SPEECH.happy);
   }
+  if (isSettledForNight(pet) && part === 'evening') return pick(SPEECH.settled);
   const slot = {
     morning: SPEECH.greetMorning, afternoon: SPEECH.greetAfternoon,
     evening: SPEECH.greetEvening, night: SPEECH.greetNight,

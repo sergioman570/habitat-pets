@@ -352,13 +352,19 @@ function enterBehaviour(pet, brain, id, nowMs, opts = {}) {
 /* Choose a first mannerism for a pet that has never had one in this session. */
 export function ensureBehaviour(pet, nowMs = Date.now()) {
   const brain = brainFor(pet);
+  const env = behaviourEnv(pet);
   if (!brain.state) {
-    const env = behaviourEnv(pet);
     let id;
     if (env.asleep || env.cozy) id = 'doze';
     else if (env.settled && env.part === 'evening') id = 'settle';
     else id = chooseBehaviour(pet, { env }).id;
     enterBehaviour(pet, brain, id, nowMs);
+  } else if (env.asleep && brain.state !== 'doze') {
+    /* the initial paint should already be asleep at night or napping */
+    enterBehaviour(pet, brain, 'doze', nowMs);
+  } else if (env.settled && env.part === 'evening' && !env.asleep
+    && brain.state !== 'settle' && brain.state !== 'doze') {
+    enterBehaviour(pet, brain, 'settle', nowMs);
   }
   return brain;
 }
