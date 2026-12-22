@@ -418,6 +418,7 @@ function mountBrain(root, ctx, stage, wrap) {
   let lastRhythmCheck = 0;
   let lastPart = E.dayPart(pet);
   let lastPhase = phaseFor(pet);
+  let lastDisturbed = E.isDisturbed(pet);
 
   const step = (t) => {
     if (!document.body.contains(wrap) || !document.body.contains(stage)) return;
@@ -489,7 +490,8 @@ function mountBrain(root, ctx, stage, wrap) {
       lastRhythmCheck = now;
       const curPart = E.dayPart(pet);
       const curPhase = phaseFor(pet);
-      if (curPart !== lastPart || curPhase !== lastPhase) {
+      const curDisturbed = E.isDisturbed(pet);
+      if (curPart !== lastPart || curPhase !== lastPhase || curDisturbed !== lastDisturbed) {
         ctx.rerenderSoft();
         return;
       }
