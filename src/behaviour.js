@@ -221,6 +221,25 @@ export function behaviourWeights(pet, env) {
   /* a finger on the stage is the strongest lure there is */
   if (e.finger) { mul('follow', 2.8); mul('watch', 0.6); mul('doze', 0.5); mul('nudge', 0.7); mul('sniff', 0.5); }
 
+  /* memory: what this pet has learned about its caregiver */
+  {
+    const closeness = E.memoryCloseness(pet);
+    const mem = pet.memory || {};
+    const visits = (mem.counts && mem.counts.visits) || 0;
+    /* the closer you are, the more it wants to be near you */
+    mul('follow', 1 + closeness * 0.004);
+    mul('nudge', 1 + closeness * 0.003);
+    /* it has learned when you usually turn up: it waits and watches the door */
+    const usual = E.usualVisitPart(pet);
+    if (usual && e.part === usual) {
+      mul('watch', 1.45);
+      mul('sniff', 0.75);
+      if (visits >= 4) mul('nudge', 1.15);
+    }
+    /* it knows your favourite game and asks for it when it is happy */
+    if (e.mood === 'happy' && E.favouriteOf(pet, 'game')) mul('wander', 1.15);
+  }
+
   /* asleep: only dozing fits */
   if (e.asleep) {
     return { wander: 0.05, watch: 0.1, groom: 0.05, sniff: 0.05, doze: 6, follow: 0.05, nudge: 0.03, settle: 0.05 };
@@ -295,6 +314,22 @@ export function behaviourLine(pet, id) {
     return pick([
       'I am sitting here watching you and I have decided to stay.',
       'You are doing something interesting. I am watching it.',
+    ]);
+  }
+  if (id === 'watch') {
+    const usual = E.usualVisitPart(pet);
+    if (usual && env.part === usual && E.memoryTier(pet) !== 'stranger') {
+      return pick([
+        'I am watching the door. You usually come about now.',
+        'This is the time you usually turn up. I am ready for it.',
+        'I learned your hours. This is the one I wait for.',
+      ]);
+    }
+  }
+  if (id === 'nudge' && E.memoryTier(pet) === 'devoted') {
+    return pick([
+      'Nudge. I know you are busy. I am not sorry.',
+      'A nudge from me, specifically. I am very good at this.',
     ]);
   }
   const bucket = BEHAVIOURS[id];

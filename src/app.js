@@ -177,10 +177,11 @@ function onReturn() {
   }
   if (res.advancedMs > 1000 * 60 * 30) {
     const mood = E.overallMood(pet);
+    E.noteVisit(pet);
     if (mood === 'sad' || mood === 'hungry') {
       petNotice(pet, E.moodLine(pet), { mood: 'care' });
     } else if (E.isDemoClock(pet) === false) {
-      petNotice(pet, E.moodLine(pet), { mood: 'care' });
+      petNotice(pet, E.greetingLine(pet), { mood: 'care' });
     }
   }
   if (E.adventureReady(pet)) {

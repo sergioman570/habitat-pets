@@ -685,6 +685,119 @@ async function main() {
   }
   ok('the day has shape: morning, afternoon, evening wind-down and quiet night');
 
+  /* 21. memory of you: the pet learns habits, names, places and favourites,
+     and greets a long-known caregiver differently from a stranger */
+  try {
+    const rosterList2 = engine.storeRoster('2026-03-03');
+    const fresh = engine.candidateToPet(rosterList2[0], { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(fresh);
+    if (engine.memoryTier(fresh) !== 'stranger') fail(`a brand new pet should be a stranger, got ${engine.memoryTier(fresh)}`);
+    if (engine.memoryLines(fresh).length !== 0) fail('a stranger pet should claim no memories');
+
+    // visit at a set hour several days running: the pet should learn the hour
+    const base = Date.now();
+    for (let d = 0; d < 5; d++) {
+      const at = base - (d + 1) * 24 * 3600 * 1000;
+      const day = new Date(at); day.setHours(9, 0, 0, 0);
+      engine.noteVisit(fresh, day.getTime());
+    }
+    if (engine.usualVisitPart(fresh) !== 'morning') fail(`usual visit part should be morning, got ${engine.usualVisitPart(fresh)}`);
+
+    // feed the same food three times, play fetch twice, learn a trick
+    engine.careFeed(fresh, 'kibble'); engine.careFeed(fresh, 'kibble'); engine.careFeed(fresh, 'kibble');
+    engine.carePlay(fresh, { game: 'fetch', score: 80, won: true });
+    engine.carePlay(fresh, { game: 'fetch', score: 70, won: true });
+    const beforeTrainings = engine.memoryOf(fresh).counts.trainings;
+    engine.trainPet(fresh, 'sit');
+    if (engine.memoryOf(fresh).counts.trainings !== beforeTrainings + 1) {
+      fail('training a trick should be counted in memory');
+    }
+    engine.memoryOf(fresh).tricks.sit = 2; // deterministic for the line checks below
+    engine.careWalk(fresh, { routeId: 'block', finds: ['a leaf'] });
+    fresh.adventure = { id: 'a1', spotId: 'meadow', startedAt: 0, dueAt: 0, minutes: 1 };
+    engine.collectAdventure(fresh);
+
+    if (engine.favouriteOf(fresh, 'food') !== 'kibble') fail(`favourite food should be kibble, got ${engine.favouriteOf(fresh, 'food')}`);
+    if (engine.favouriteOf(fresh, 'game') !== 'fetch') fail(`favourite game should be fetch, got ${engine.favouriteOf(fresh, 'game')}`);
+    if (!engine.favouriteOf(fresh, 'route')) fail('a walk together should be remembered');
+    if (!engine.favouriteOf(fresh, 'spot')) fail('an adventure spot should be remembered');
+
+    // bond up so the pet is no longer a stranger
+    fresh.care.needs.bond = 70;
+    fresh.samples.peakBond = 70;
+    engine.memoryOf(fresh);
+    const tier = engine.memoryTier(fresh);
+    if (tier === 'stranger') fail('a well-bonded pet should not be a stranger');
+    const lines = engine.memoryLines(fresh);
+    if (lines.length === 0) fail('a bonded pet should have memory lines to say');
+    if (!lines.some((l) => l.includes('Sam') || l.includes('kibble') || l.includes('fetch') || l.includes('morning'))) {
+      fail(`memory lines should mention something real about the caregiver, got: ${lines.join(' | ')}`);
+    }
+    if (/\{\w+\}/.test(lines.join(' '))) fail('a memory line still has an unfilled placeholder');
+    const speech = engine.petSpeechLines(fresh);
+    if (speech.length < 2) fail('petSpeechLines should offer several lines');
+
+    // a long-known pet and a brand-new one must not greet identically
+    const veteran = engine.seedDemoPet({ name: 'Bramble', breedId: 'bordercollie', owner: { id: 'o1', name: 'Sam' }, bond: 80 });
+    engine.memoryOf(veteran);
+    veteran.care.needs.bond = 85;
+    const vetTier = engine.memoryTier(veteran);
+    if (vetTier !== 'devoted' && vetTier !== 'familiar') fail(`seed pet should be familiar or devoted, got ${vetTier}`);
+    const vetGreet = engine.greetingLine(veteran);
+    const newGreet = engine.greetingLine(fresh);
+    if (!vetGreet || !newGreet) fail('greetings should be non-empty');
+    const strangerGreetings = new Set(roster.SPEECH.greetStranger);
+    const vetInStranger = strangerGreetings.has(vetGreet);
+    if (vetInStranger) fail('a long-bond pet should not use a stranger greeting');
+
+    // the summary the profile shows
+    const sum = engine.memorySummary(veteran);
+    if (!sum.rows.length) fail('memory summary should have rows');
+    if (!sum.rows.some((r) => r.key === 'name' && r.value === 'Sam')) fail('memory summary should carry the caregiver name');
+
+    // memory survives export/import
+    const json = engine.exportString(veteran);
+    const back = engine.importPet(json);
+    if (!back.ok) fail('export/import of a memory-bearing pet failed');
+    else {
+      const m2 = engine.memoryOf(back.pet);
+      if (!m2.names || m2.names.caregiver !== 'Sam') fail('memory names lost on import');
+      if ((m2.counts.visits || 0) < 12) fail('memory visit counts lost on import');
+      if (engine.favouriteOf(back.pet, 'game') !== 'fetch') fail('favourite game lost on import');
+    }
+  } catch (e) {
+    fail('memory checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('memory of you: habits, names, places, favourites and greetings');
+
+  /* 22. memory feeds behaviour: the pet waits for you at your usual time */
+  try {
+    const bshim = path.join(shimDir, 'behaviour_shim.mjs');
+    fs.writeFileSync(bshim, `export * from '${SRC}/behaviour.js';\n`);
+    const behaviour = await import('file://' + bshim);
+    const p = engine.seedDemoPet({ name: 'Nix', breedId: 'beagle', owner: { id: 'o1', name: 'Sam' }, bond: 60 });
+    engine.memoryOf(p);
+    p.care.needs.bond = 60;
+    const env = behaviour.behaviourEnv(p);
+    const usual = engine.usualVisitPart(p);
+    const w = behaviour.behaviourWeights(p, env);
+    if (!w || typeof w.watch !== 'number') fail('behaviour weights missing');
+    // with the usual part being morning, watching should be weighted up at that part
+    const savedVisits = { ...p.memory.visits };
+    p.memory.visits = { morning: 9, afternoon: 0, evening: 0, night: 0 };
+    const morningEnv = { ...env, part: 'morning' };
+    const otherEnv = { ...env, part: 'afternoon' };
+    const wMorning = behaviour.behaviourWeights(p, morningEnv);
+    const wAfternoon = behaviour.behaviourWeights(p, otherEnv);
+    if (!(wMorning.watch > wAfternoon.watch)) {
+      fail(`watch weight should be higher at the usual visit part (morning ${wMorning.watch.toFixed(2)} vs afternoon ${wAfternoon.watch.toFixed(2)})`);
+    }
+    p.memory.visits = savedVisits;
+  } catch (e) {
+    fail('behaviour memory checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('memory feeds behaviour: the pet waits at your usual time');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

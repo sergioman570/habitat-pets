@@ -7,7 +7,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, TRAIT_KEYS,
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS,
-  SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, pick,
+  SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, GAMES, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -187,6 +187,17 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     adventure: null,
     adventuresDone: 0,
     walkLog: [],
+    /* what this pet has learned about its caregiver, over time */
+    memory: {
+      names: { caregiver: owner.name || 'You', pet: name || 'the pet' },
+      visits: { morning: 0, afternoon: 0, evening: 0, night: 0 },
+      lastVisitAt: null, lastVisitPart: null, lastVisitDay: null,
+      counts: { visits: 0, pettings: 0, feeds: 0, plays: 0, walks: 0, adventures: 0, contests: 0, trainings: 0, greetings: 0 },
+      places: { scenes: {}, routes: {}, spots: {}, contests: {} },
+      foods: {}, games: {}, tricks: {},
+      firsts: { met: t, firstFeed: null, firstPlay: null, firstTrick: null, firstWalk: null, firstAdventure: null, firstContest: null, firstLie: null },
+      recent: [],
+    },
     rhythm: {
       windDownDay: null, windDownAt: null,
       disturbedUntil: null, nightDay: null, nightWakes: 0,
@@ -562,6 +573,12 @@ export function careFeed(pet, foodId = 'kibble') {
   addBond(pet, 1.5);
   pet.counters.feeds++;
   pet.care.timesFed++;
+  {
+    const mem = memoryOf(pet);
+    bump(mem.foods, foodId);
+    mem.counts.feeds++;
+    if (!mem.firsts.firstFeed) mem.firsts.firstFeed = petNow(pet);
+  }
   markAction(pet, 'feed');
   return { text: `Fed ${pet.name} ${f.label}.`, gain: f };
 }
@@ -617,6 +634,7 @@ export function carePet(pet) {
   addBond(pet, 1.6);
   pet.counters.pets++;
   pet.care.timesPetted++;
+  memoryOf(pet).counts.pettings++;
   markAction(pet, 'pet');
   return { text: 'Petted.' };
 }
@@ -671,6 +689,12 @@ export function carePlay(pet, { game, score = 0, won = false, toyId = null }) {
   addBond(pet, won ? 3.4 : 2);
   pet.counters.plays++;
   pet.care.timesPlayed++;
+  {
+    const mem = memoryOf(pet);
+    bump(mem.games, game);
+    mem.counts.plays++;
+    if (!mem.firsts.firstPlay) mem.firsts.firstPlay = petNow(pet);
+  }
   if (game === 'fetch' && won) pet.counters.fetchWins++;
   if (game === 'hide' && won) pet.counters.findWins++;
   if (game === 'weave' && won) pet.counters.weaveWins++;
@@ -709,6 +733,11 @@ export function trainPet(pet, trickId) {
   addBond(pet, success ? 2.4 : 1.2);
   pet.counters.trains++;
   pet.care.timesTrained++;
+  {
+    const mem = memoryOf(pet);
+    mem.counts.trainings++;
+    if (!mem.firsts.firstTrick && success) mem.firsts.firstTrick = petNow(pet);
+  }
   markAction(pet, 'train');
   if (success) {
     pet.tricks = pet.tricks || {};
@@ -717,6 +746,7 @@ export function trainPet(pet, trickId) {
     pet.tricks[trickId] = newLevel;
     if (wasNew) pet.counters.tricksLearned++;
     if (newLevel >= 2 && level < 2) pet.counters.trickLevel2 = (pet.counters.trickLevel2 || 0) + 1;
+    bump(memoryOf(pet).tricks, trickId);
     pushJournal(pet, 'train', `${pet.name} learned ${trick.name}${newLevel > 1 ? ` (level ${newLevel})` : ''}.`);
     return { ok: true, level: newLevel, trick, rolled: roll, chance };
   }
@@ -788,6 +818,12 @@ export function runContest(pet, classId) {
   state.best = Math.max(state.best, score);
   if (place === 1) { state.wins++; pet.counters.contestWins++; }
   pet.counters.contests++;
+  {
+    const mem = memoryOf(pet);
+    bump(mem.places.contests, classId);
+    mem.counts.contests++;
+    if (!mem.firsts.firstContest) mem.firsts.firstContest = petNow(pet);
+  }
   const hour = new Date(petNow(pet)).getHours();
   if (hour >= 19 || hour < 5) pet.counters.eveningContests = (pet.counters.eveningContests || 0) + 1;
   if (classId === 'show' && place <= 3) pet.counters.showPlaces = (pet.counters.showPlaces || 0) + 1;
@@ -885,6 +921,12 @@ export function collectAdventure(pet) {
   addBond(pet, 2.6);
   pet.adventuresDone = (pet.adventuresDone || 0) + 1;
   pet.counters.adventures = (pet.counters.adventures || 0) + 1;
+  {
+    const mem = memoryOf(pet);
+    bump(mem.places.spots, adv.spotId);
+    mem.counts.adventures++;
+    if (!mem.firsts.firstAdventure) mem.firsts.firstAdventure = petNow(pet);
+  }
 
   const stories = adventureStory(pet, spot, finds);
   pet.adventure = null;
@@ -944,6 +986,12 @@ export function careWalk(pet, { routeId = 'block', finds = [] } = {}) {
   n.thirst = clamp(n.thirst - 6);
   addBond(pet, 3.2);
   pet.counters.walks = (pet.counters.walks || 0) + 1;
+  {
+    const mem = memoryOf(pet);
+    bump(mem.places.routes, route.id);
+    mem.counts.walks++;
+    if (!mem.firsts.firstWalk) mem.firsts.firstWalk = petNow(pet);
+  }
   pet.walkLog = pet.walkLog || [];
   const kept = finds.filter(Boolean).slice(0, 6);
   pet.walkLog.unshift({ at: petNow(pet), route: route.name, routeId: route.id, finds: kept, minutes: route.minutes });
@@ -1075,21 +1123,237 @@ export function petSummary(pet) {
   };
 }
 
+/* ------------------------------------------------------------ memory of you */
+
+/* The pet keeps a small, honest record of the caregiver: when you usually
+   turn up, the names you use, the places you have been together and the
+   things you always do. Dialogue and behaviour read from it, and a pet that
+   has known you a long time greets you differently from one that has not. */
+
+const MEMORY_PARTS = ['morning', 'afternoon', 'evening', 'night'];
+
+export function memoryOf(pet) {
+  if (!pet.memory || typeof pet.memory !== 'object') pet.memory = {};
+  const m = pet.memory;
+  m.names = m.names || {};
+  if (!m.names.caregiver) m.names.caregiver = (pet.resident && pet.resident.name) || 'You';
+  if (!m.names.pet) m.names.pet = pet.name || 'the pet';
+  m.visits = m.visits || {};
+  for (const k of MEMORY_PARTS) if (typeof m.visits[k] !== 'number') m.visits[k] = 0;
+  m.counts = m.counts || {};
+  for (const k of ['visits', 'pettings', 'feeds', 'plays', 'walks', 'adventures', 'contests', 'trainings', 'greetings']) {
+    if (typeof m.counts[k] !== 'number') m.counts[k] = 0;
+  }
+  m.places = m.places || {};
+  for (const k of ['scenes', 'routes', 'spots', 'contests']) {
+    if (!m.places[k] || typeof m.places[k] !== 'object') m.places[k] = {};
+  }
+  m.foods = m.foods || {};
+  m.games = m.games || {};
+  m.tricks = m.tricks || {};
+  m.firsts = m.firsts || { met: (pet.times && pet.times.createdAt) || Date.now() };
+  if (!m.firsts.met) m.firsts.met = (pet.times && pet.times.createdAt) || Date.now();
+  m.recent = Array.isArray(m.recent) ? m.recent : [];
+  return m;
+}
+
+function bump(map, key, by = 1) {
+  if (!key) return;
+  map[key] = (map[key] || 0) + by;
+}
+
+function topKey(map, min = 1) {
+  let best = null, n = 0;
+  for (const [k, v] of Object.entries(map || {})) {
+    if (v > n) { n = v; best = k; }
+  }
+  return n >= min ? best : null;
+}
+
+/* one note in the pet's recent shared moments, newest first */
+export function remember(pet, kind, label) {
+  const m = memoryOf(pet);
+  m.recent.unshift({ kind, label, at: petNow(pet) });
+  if (m.recent.length > 10) m.recent.length = 10;
+  return m;
+}
+
+/* a visit: counted at most once per part of the day, so the pet learns when
+   you usually appear without inflating the count while the app sits open */
+export function noteVisit(pet, at) {
+  const m = memoryOf(pet);
+  const t = at != null ? at : petNow(pet);
+  const d = new Date(t);
+  const part = dayPartOfMinute(d.getHours() * 60 + d.getMinutes());
+  const day = localDayKey(t);
+  if (m.lastVisitDay === day && m.lastVisitPart === part) return false;
+  m.visits[part] = (m.visits[part] || 0) + 1;
+  m.counts.visits++;
+  m.lastVisitAt = t;
+  m.lastVisitPart = part;
+  m.lastVisitDay = day;
+  return true;
+}
+
+export function usualVisitPart(pet) {
+  const m = memoryOf(pet);
+  const best = topKey(m.visits, 2);
+  return best || null;
+}
+
+export function favouriteOf(pet, kind) {
+  const m = memoryOf(pet);
+  const map = {
+    food: m.foods, game: m.games, trick: m.tricks,
+    scene: m.places.scenes, route: m.places.routes, spot: m.places.spots, contest: m.places.contests,
+  }[kind];
+  return topKey(map, kind === 'food' || kind === 'game' || kind === 'trick' ? 2 : 1);
+}
+
+/* the names the pet uses for things */
+function labelFor(kind, id) {
+  if (!id) return null;
+  if (kind === 'food') return { kibble: 'kibble', wet: 'soft food', treat: 'treat', fruit: 'fruit' }[id] || id;
+  if (kind === 'game') return GAMES[id] ? GAMES[id].name : id;
+  if (kind === 'trick') {
+    const t = TRICKS.find((x) => x.id === id);
+    return t ? t.name : id;
+  }
+  if (kind === 'route') {
+    const r = WALK_ROUTES.find((x) => x.id === id);
+    return r ? r.name : id;
+  }
+  if (kind === 'spot') {
+    const s = ADVENTURE_SPOTS.find((x) => x.id === id);
+    return s ? s.name : id;
+  }
+  if (kind === 'scene') return SCENES[id] ? SCENES[id].name : id;
+  if (kind === 'contest') {
+    const c = CONTEST_CLASSES.find((x) => x.id === id);
+    return c ? c.name : id;
+  }
+  return id;
+}
+
+/* how close is this pet to this particular person */
+export function memoryTier(pet) {
+  const c = memoryCloseness(pet);
+  if (c >= 82) return 'devoted';
+  if (c >= 56) return 'familiar';
+  if (c >= 30) return 'known';
+  return 'stranger';
+}
+
+/* thread the caregiver's name and the things done together into a line */
+function fillMemory(line, pet) {
+  const m = memoryOf(pet);
+  const names = {
+    you: m.names.caregiver, pet: m.names.pet,
+    place: labelFor('spot', favouriteOf(pet, 'spot')) || labelFor('scene', favouriteOf(pet, 'scene')) || 'the creek',
+    route: labelFor('route', favouriteOf(pet, 'route')) || 'Round the Block',
+    food: labelFor('food', favouriteOf(pet, 'food')) || 'kibble',
+    game: labelFor('game', favouriteOf(pet, 'game')) || 'fetch',
+    trick: labelFor('trick', favouriteOf(pet, 'trick')) || 'sit',
+  };
+  return String(line).replace(/\{(\w+)\}/g, (_, k) => names[k] != null ? names[k] : '');
+}
+
+/* what this pet can actually say about you right now — stranger pets claim
+   nothing, a familiar one mentions things you really did together */
+export function memoryLines(pet) {
+  const m = memoryOf(pet);
+  const tier = memoryTier(pet);
+  if (tier === 'stranger') return [];
+  const out = [];
+  const say = (bucket) => out.push(fillMemory(pick(SPEECH[bucket]), pet));
+
+  if (tier === 'known' || tier === 'familiar' || tier === 'devoted') {
+    if (m.counts.visits >= 3 && usualVisitPart(pet)) say('memoryTime');
+    if (m.names.caregiver && m.counts.visits >= 2) say('memoryName');
+    if (favouriteOf(pet, 'food') && (m.foods[favouriteOf(pet, 'food')] || 0) >= 3) say('memoryFood');
+    if (favouriteOf(pet, 'game') && (m.games[favouriteOf(pet, 'game')] || 0) >= 2) say('memoryGame');
+    if (favouriteOf(pet, 'trick') && (m.tricks[favouriteOf(pet, 'trick')] || 0) >= 2) say('memoryTrick');
+    if (favouriteOf(pet, 'route')) say('memoryWalk');
+    if (favouriteOf(pet, 'spot') || favouriteOf(pet, 'scene')) say('memoryPlace');
+  }
+  if (tier === 'familiar' || tier === 'devoted') {
+    if (m.counts.visits >= 4) say('memoryFirst');
+    if (m.counts.pettings >= 6) say('memoryComfort');
+  }
+  return [...new Set(out)];
+}
+
+/* the greeting a pet gives you depends on how well it knows you */
+export function greetingLine(pet, opts = {}) {
+  const rnd = opts.random || Math.random;
+  const tier = memoryTier(pet);
+  if (tier === 'stranger') return pick(SPEECH.greetStranger, rnd);
+  const mem = memoryLines(pet);
+  const roll = rnd();
+  if (mem.length && roll < (tier === 'devoted' ? 0.55 : 0.4)) {
+    return mem[Math.min(mem.length - 1, Math.floor(rnd() * mem.length))];
+  }
+  if (tier === 'devoted' && roll > 0.8) return pick(SPEECH.greetDevoted, rnd);
+  if (tier === 'familiar' && roll > 0.82) return pick(SPEECH.greetKnown, rnd);
+  return moodLine(pet);
+}
+
+/* everything the pet might say while you sit with it */
+export function petSpeechLines(pet) {
+  const lines = [greetingLine(pet), moodLine(pet), ...memoryLines(pet)];
+  return [...new Set(lines.filter(Boolean))];
+}
+
+/* a readable account of what the pet has learned, for the profile screen */
+export function memorySummary(pet) {
+  const m = memoryOf(pet);
+  const tier = memoryTier(pet);
+  const usual = usualVisitPart(pet);
+  const rows = [];
+  rows.push({ key: 'tier', label: 'Knows you', value: { stranger: 'Not yet', known: 'A little', familiar: 'Well', devoted: 'Very well' }[tier] });
+  rows.push({ key: 'name', label: 'Your name in their head', value: m.names.caregiver });
+  rows.push({ key: 'time', label: 'When you usually come', value: usual ? dayPartLabel(usual).toLowerCase() : 'Still learning your hours' });
+  rows.push({ key: 'visits', label: 'Times you came back', value: String(m.counts.visits) });
+  const food = favouriteOf(pet, 'food');
+  const game = favouriteOf(pet, 'game');
+  const trick = favouriteOf(pet, 'trick');
+  const route = favouriteOf(pet, 'route');
+  const spot = favouriteOf(pet, 'spot');
+  const scene = favouriteOf(pet, 'scene');
+  if (food) rows.push({ key: 'food', label: 'The food you always bring', value: `${labelFor('food', food)} (${m.foods[food]} times)` });
+  if (game) rows.push({ key: 'game', label: 'The game you always play', value: `${labelFor('game', game)} (${m.games[game]} times)` });
+  if (trick) rows.push({ key: 'trick', label: 'What you taught them', value: labelFor('trick', trick) });
+  if (route) rows.push({ key: 'route', label: 'A walk you took together', value: labelFor('route', route) });
+  if (spot) rows.push({ key: 'spot', label: 'Somewhere you sent them', value: labelFor('spot', spot) });
+  if (scene) rows.push({ key: 'scene', label: 'A place you share', value: labelFor('scene', scene) });
+  if (m.firsts.met) rows.push({ key: 'met', label: 'The day you met', value: new Date(m.firsts.met).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) });
+  return { tier, rows, recent: m.recent.slice(0, 6), lines: memoryLines(pet) };
+}
+
+/* record a place the two of you have been */
+export function noteScene(pet, sceneId) {
+  const m = memoryOf(pet);
+  bump(m.places.scenes, sceneId);
+  remember(pet, 'scene', `The two of you were in the ${labelFor('scene', sceneId)}.`);
+}
+
 /* how well does this pet remember you specifically */
 export function memoryCloseness(pet) {
   const bond = pet.care.needs.bond;
   const days = pet.care.daysTogether || 0;
-  return clamp(bond * 0.7 + Math.min(30, days * 1.2));
+  const m = memoryOf(pet);
+  const visits = Math.min(18, (m.counts.visits || 0) * 0.5);
+  return clamp(bond * 0.7 + Math.min(30, days * 1.2) + visits);
 }
 
 export function greetingFor(pet, phase) {
   const mood = overallMood(pet);
   const part = dayPart(pet);
   const p = personalityOf(pet);
-  const base = moodLine(pet, part);
+  const line = greetingLine(pet);
   const mem = memoryCloseness(pet);
   const nameUse = mem > 50 ? `${pet.resident.name}. ` : '';
-  return { line: base, nameUse, mood, personality: p.label };
+  return { line, nameUse, mood, personality: p.label, tier: memoryTier(pet) };
 }
 
 /* ------------------------------------------------------------ export / import */
@@ -1150,6 +1414,8 @@ export function importPet(raw) {
   merged.tricks = obj.tricks && typeof obj.tricks === 'object' ? obj.tricks : {};
   merged.unlocks = Array.isArray(obj.unlocks) ? obj.unlocks : [];
   merged.walkLog = Array.isArray(obj.walkLog) ? obj.walkLog.slice(0, 30) : [];
+  merged.memory = deepMerge(base.memory, obj.memory || {});
+  memoryOf(merged);
   merged.care.cozyUntil = null;
   merged.rhythm = deepMerge(base.rhythm, obj.rhythm || {});
   merged.rhythm.disturbedUntil = null;
@@ -1196,6 +1462,29 @@ export function seedDemoPet({ name, breedId, owner, stage = 'young', bond = 46, 
   pet.counters.trickLevel2 = 1;
   pet.counters.feeds = 9; pet.counters.plays = 7; pet.counters.brushes = 3;
   pet.counters.contests = 2; pet.counters.contestWins = 1; pet.counters.adventures = 1;
+  /* a seed pet arrives already knowing a few things about its caregiver,
+     so the demo account shows memory working rather than an empty slate */
+  {
+    const m = memoryOf(pet);
+    m.names.caregiver = owner.name || 'Sam';
+    m.visits = { morning: 5, afternoon: 2, evening: 4, night: 1 };
+    m.counts.visits = 12;
+    m.counts.pettings = 9; m.counts.feeds = 9; m.counts.plays = 7;
+    m.foods = { kibble: 6, treat: 3 };
+    m.games = { fetch: 4, hide: 3 };
+    m.tricks = { sit: 2, recall: 1 };
+    m.places.routes = { block: 2 };
+    m.places.spots = { meadow: 1 };
+    m.places.scenes = { home: 8 };
+    m.places.contests = { obedience: 2 };
+    m.firsts = { met: t - 40 * 3600000, firstFeed: t - 39 * 3600000, firstPlay: t - 38 * 3600000,
+      firstTrick: t - 30 * 3600000, firstWalk: t - 20 * 3600000, firstAdventure: t - 12 * 3600000,
+      firstContest: t - 24 * 3600000, firstLie: null };
+    m.recent = [
+      { kind: 'walk', label: 'Walked the Round the Block together.', at: t - 20 * 3600000 },
+      { kind: 'play', label: 'Played fetch.', at: t - 2 * 3600000 },
+    ];
+  }
   pet.contest.obedience = { rank: 1, xp: 28, entries: 3, best: 62, wins: 1 };
   pet.ribbons = [{
     id: uid('rib'), at: t - 86400000, class: 'obedience', className: 'Obedience', place: 2, rank: 'Novice', score: 58,

@@ -782,6 +782,72 @@ export const SPEECH = {
     'Something has changed. I am the same, though. Mostly.',
   ],
   nameLearned: ['That is me. I know that is me.', 'I heard it. I heard it in your voice.'],
+
+  /* ---------- memory: things this pet has learned about its caregiver ----------
+     Placeholders are filled from the pet's own memory: {you} is the caregiver's
+     name, {place}/{route}/{food}/{game}/{trick} are things you actually did. */
+  greetStranger: [
+    'Hello. I do not know you yet, but I am willing to start.',
+    'You are new. I am going to watch you for a bit before I decide anything.',
+    'New person. I have noted you. Stay where I can see you.',
+  ],
+  greetKnown: [
+    'Oh good, it is you. I had a feeling it would be around now.',
+    'I know that walk. I was already facing the door.',
+    'You again. Excellent. I had hoped.',
+  ],
+  greetDevoted: [
+    'You are back. I kept your spot warm and I have been keeping the door in my eyeline.',
+    'There you are. I know your footsteps from everyone else\u2019s.',
+    'You. Good. I was starting to tidy up in case you were coming.',
+  ],
+  memoryTime: [
+    'You usually come about this time. I have started listening for the door.',
+    'This is about when you turn up. I was ready.',
+    'I have learned your hours. I wait for this bit of the day.',
+  ],
+  memoryPlace: [
+    'We went to {place} together. I still think about it.',
+    'I remember {place}. You were there, which was the best part.',
+    '{place}. We should go back. I have been thinking about the smell.',
+  ],
+  memoryName: [
+    '{you}. I know it is you. I would know your footsteps anywhere.',
+    'You are {you}, and I have known that for a while now.',
+    'I hear the name {you} in my head when the door goes.',
+  ],
+  memoryFood: [
+    'You always bring the {food}. I have noticed. I notice every time.',
+    'The {food}. That is the one you give me. I have been keeping count.',
+    'Is it the {food} again? I hope it is the {food} again.',
+  ],
+  memoryGame: [
+    'You always pick {game}. I am not complaining. I would pick it too.',
+    'We always end up playing {game}. It is our thing now.',
+    '{game} again? Good. I have been practising in my head.',
+  ],
+  memoryTrick: [
+    'You taught me {trick}. I remember the day it finally clicked.',
+    '{trick} was your idea. I am glad it was.',
+    'I still do {trick} when I am thinking about you.',
+  ],
+  memoryWalk: [
+    'We walked the {route} once. I can still smell it.',
+    'The {route}. I think about that walk more than is sensible.',
+    'I remember the {route}. Your pace and mine, side by side.',
+  ],
+  memoryFirst: [
+    'I remember the day we met. You looked at me and I decided.',
+    'The first day. I have kept it somewhere safe.',
+  ],
+  memoryComfort: [
+    'You do not have to say anything. I am happy to sit here while you breathe.',
+    'Some days you are quiet. I have learned what those days want, and it is mostly this.',
+    'I know the sound of you thinking. It is fine. I am here.',
+  ],
+  arrived: [
+    'Hello. I am {pet}. This is where I am going to live now. Do you have a rug?',
+  ],
 };
 
 export function pick(list, rng) {

@@ -304,17 +304,23 @@ function mountHome(root, ctx) {
   const bubble = root.querySelector('#pet-bubble');
   const wrap = root.querySelector('#pet-wrap');
 
-  const bubbleLines = [E.moodLine(pet)];
+  // a visit is counted once per part of the day, so the pet learns your hours
+  if (E.noteVisit(pet)) ctx.save();
+
+  const bubbleLines = E.petSpeechLines(pet);
   let bubbleIdx = 0;
   if (bubble) {
     bubble.addEventListener('click', () => {
       bubbleIdx = (bubbleIdx + 1) % bubbleLines.length;
       bubble.textContent = bubbleLines[bubbleIdx];
     });
-    // slowly rotate pet-voiced lines while the screen is open
+    // slowly rotate pet-voiced lines while the screen is open, including
+    // the things this pet has learned about you
     const rotate = setInterval(() => {
       if (!document.body.contains(bubble)) { clearInterval(rotate); return; }
-      const line = E.moodLine(pet);
+      const pool = E.petSpeechLines(pet);
+      bubbleIdx = (bubbleIdx + 1) % pool.length;
+      const line = pool[bubbleIdx] || E.moodLine(pet);
       bubble.style.animation = 'none';
       void bubble.offsetWidth;
       bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -1917,6 +1923,7 @@ export function petProfileScreen(ctx) {
   const breed = breedById(pet.breed);
   const bond = E.bondSummary(pet);
   const tricks = Object.entries(pet.tricks || {});
+  const memSummary = E.memorySummary(pet);
   return {
     title: pet.name,
     sub: `${KINDS[pet.kind].label} \u00b7 ${breed.name} \u00b7 ${STAGES[pet.stage].label}`,
@@ -1973,6 +1980,16 @@ export function petProfileScreen(ctx) {
           <dt>Age</dt><dd>${esc(E.ageText(pet))}</dd>
         </dl>
         <div class="banner banner--note" style="margin-top:12px">${icon('info')}<div>${esc(PERSONALITIES[pet.personality]?.line || '')} They ${esc(pet.quirk || 'have their own way of doing things')}.</div></div>
+      </div>
+
+      <div class="section-title">What they remember about you <small>${esc(memSummary.tier === 'stranger' ? 'still learning' : memSummary.tier)}</small></div>
+      <div class="card pad">
+        <dl class="kv">
+          ${memSummary.rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`).join('')}
+        </dl>
+        ${memSummary.lines.length ? `<div class="divider"></div>
+        <div class="tiny faint" style="margin-bottom:6px">Things ${esc(pet.name)} might say</div>
+        ${memSummary.lines.slice(0, 4).map((l) => `<div class="tiny" style="line-height:1.55;margin-bottom:5px">&ldquo;${esc(l)}&rdquo;</div>`).join('')}` : `<div class="tiny faint" style="margin-top:10px;line-height:1.6">${esc(pet.name)} does not know you well enough yet to remember much. Come back, feed them, play, and they will start to keep track.</div>`}
       </div>
 
       <div class="section-title">Lineage</div>
@@ -2183,6 +2200,7 @@ export function openScenePicker(ctx) {
     onMount: (body) => {
       body.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => {
         pet.home = { ...(pet.home || {}), scene: b.dataset.scene };
+        E.noteScene(pet, b.dataset.scene);
         if (b.dataset.scene === 'garden') pet.counters.gardenVisits = (pet.counters.gardenVisits || 0) + 1;
         ctx.save(); closeSheet(); sfx('page'); ctx.rerender();
       }));
