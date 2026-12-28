@@ -6,7 +6,8 @@
 import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, TRAIT_KEYS,
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
-  CONTEST_CLASSES, RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS,
+  CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
+  RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS,
   SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, GAMES, pick,
 } from './roster.js';
 
@@ -768,55 +769,110 @@ export function markNameKnown(pet, value = 1) {
 
 /* ------------------------------------------------------------ contests */
 
-export function petContestScore(pet, classId) {
+/* A contest is a short routine, judged criterion by criterion. Each one is
+   scored from the pet's real state and the judge says something specific
+   about it, so the result can be explained rather than rolled. */
+
+function bandFor(frac) {
+  if (frac >= 0.86) return 'great';
+  if (frac >= 0.66) return 'good';
+  if (frac >= 0.42) return 'mixed';
+  return 'poor';
+}
+
+function criterionFraction(pet, classId, c) {
   const n = pet.care.needs;
-  const cls = CONTEST_CLASSES.find((c) => c.id === classId);
   const tm = traitMods(pet);
   const p = personalityOf(pet).mods || {};
-  const bond = n.bond;
-  const trickPower = Object.values(pet.tricks || {}).reduce((a, b) => a + b, 0);
-  let score = 0;
-  if (classId === 'obedience') {
-    score = trickPower * 7 + bond * 0.42 + n.energy * 0.1 + n.happiness * 0.08;
-  } else if (classId === 'agility') {
-    score = n.energy * 0.34 + n.happiness * 0.2 + bond * 0.26 + trickPower * 3 + (tm.agilityBonus || 0) * 2;
-  } else {
-    score = n.cleanliness * 0.42 + n.happiness * 0.22 + bond * 0.2 + trickPower * 2 + (tm.showBonus || 0) * 2;
+  const stageMul = pet.stage === 'adult' ? 1 : pet.stage === 'young' ? 0.92 : 0.82;
+  switch (c.id) {
+    case 'recall': {
+      const lvl = trickLevel(pet, 'recall');
+      return clamp(0.22 + 0.5 * (n.bond / 100) + 0.09 * lvl, 0, 1);
+    }
+    case 'sitstay': {
+      const lvl = trickLevel(pet, 'sit');
+      return lvl ? clamp(0.5 + 0.16 * lvl, 0, 1) : 0.12;
+    }
+    case 'heelwork':
+      return clamp(0.25 + 0.45 * (n.energy / 100) + 0.25 * (n.bond / 100), 0, 1);
+    case 'focus':
+      return clamp(0.2 + 0.45 * (n.happiness / 100) + 0.2 * (n.bond / 100) + (p.contestBonus || 0) * 0.02, 0, 1);
+    case 'startline':
+      return clamp(0.15 + 0.7 * (n.energy / 100), 0, 1);
+    case 'weave':
+      return clamp(0.2 + 0.6 * (n.happiness / 100) + 0.15 * (n.energy / 100), 0, 1);
+    case 'hurdle':
+      return clamp(0.18 + 0.5 * (n.energy / 100) + (tm.agilityBonus || 0) * 0.04, 0, 1);
+    case 'retrieve': {
+      const lvl = trickLevel(pet, 'fetch-trick');
+      return clamp(0.2 + 0.4 * (n.bond / 100) + 0.12 * lvl, 0, 1);
+    }
+    case 'coat':
+      return clamp(0.05 + 0.9 * (n.cleanliness / 100), 0, 1);
+    case 'carriage':
+      return clamp(0.25 + 0.5 * (n.energy / 100), 0, 1) * stageMul;
+    case 'poise':
+      return clamp(0.2 + 0.45 * (n.happiness / 100) + 0.25 * (n.bond / 100), 0, 1);
+    case 'temperament':
+      return clamp(0.35 + 0.4 * (n.happiness / 100) + (tm.showBonus || 0) * 0.04 + (p.showBonus || 0) * 0.02, 0, 1);
+    default:
+      return 0.5;
   }
-  score += p.contestBonus || 0;
-  if (classId === 'show' && p.showBonus) score += p.showBonus;
-  // stage maturity helps a little in every class
-  score += pet.stage === 'adult' ? 6 : pet.stage === 'young' ? 2 : 0;
-  return Math.round(score);
+}
+
+/* The judged routine: one row per criterion, each with its points, the judge's
+   line about it, and whether it is a strength or a flaw. */
+export function contestRoutine(pet, classId) {
+  const criteria = CONTEST_CRITERIA[classId] || [];
+  const rows = criteria.map((c) => {
+    const frac = clamp(criterionFraction(pet, classId, c), 0, 1);
+    const band = bandFor(frac);
+    return {
+      id: c.id, label: c.label, max: c.max, how: c.how,
+      points: Math.round(frac * c.max),
+      band,
+      line: c[band],
+    };
+  });
+  const total = rows.reduce((a, r) => a + r.points, 0);
+  const max = rows.reduce((a, r) => a + r.max, 0);
+  return { classId, rows, total, max };
+}
+
+export function petContestScore(pet, classId) {
+  return contestRoutine(pet, classId).total;
 }
 
 export function runContest(pet, classId) {
   const cls = CONTEST_CLASSES.find((c) => c.id === classId);
   if (!cls) return null;
-  const state = pet.contest[classId] || { rank: 0, xp: 0, entries: 0, best: 0, wins: 0 };
+  const state = pet.contest[classId] || { rank: 0, xp: 0, entries: 0, best: 0, wins: 0, qualifying: 0 };
+  if (typeof state.qualifying !== 'number') state.qualifying = 0;
   const n = pet.care.needs;
-  const tm = traitMods(pet);
-  const p = personalityOf(pet).mods || {};
 
-  // readiness gate: a tired, filthy, sad pet does badly, honestly
-  const readiness = (n.energy * 0.3 + n.cleanliness * 0.2 + n.happiness * 0.3 + n.hunger * 0.1 + n.thirst * 0.1) / 100;
-  const score = Math.round(petContestScore(pet, classId) * (0.72 + readiness * 0.5) * (0.9 + Math.random() * 0.22));
+  const routine = contestRoutine(pet, classId);
+  /* a small wobble for nerves, not a dice roll: the routine decides the score */
+  const nerves = Math.round((Math.random() - 0.5) * 4);
+  const score = clamp(routine.total + nerves, 0, 100);
 
   // rival field scales with your rank
   const rankBase = 34 + state.rank * 26;
-  const field = [];
-  for (let i = 0; i < 5; i++) {
-    field.push(Math.round(rankBase + Math.random() * 34 - 8));
-  }
-  field.push(score);
-  field.sort((a, b) => b - a);
+  const rivals = [];
+  for (let i = 0; i < 5; i++) rivals.push(Math.round(rankBase + Math.random() * 30 - 6));
+  const field = [...rivals, score].sort((a, b) => b - a);
   const place = field.indexOf(score) + 1;
+
+  const par = PROMOTION_PAR[state.rank] != null ? PROMOTION_PAR[state.rank] : 46;
+  const needQual = PROMOTION_NEED[state.rank] != null ? PROMOTION_NEED[state.rank] : 3;
+  const qualifies = place <= 3 && score >= par;
 
   const xpGain = place === 1 ? 34 : place === 2 ? 22 : place === 3 ? 14 : 7;
   state.entries++;
-  state.xp += xpGain;
-  state.best = Math.max(state.best, score);
+  state.xp = (state.xp || 0) + xpGain;
+  state.best = Math.max(state.best || 0, score);
   if (place === 1) { state.wins++; pet.counters.contestWins++; }
+  if (qualifies) state.qualifying++;
   pet.counters.contests++;
   {
     const mem = memoryOf(pet);
@@ -828,12 +884,11 @@ export function runContest(pet, classId) {
   if (hour >= 19 || hour < 5) pet.counters.eveningContests = (pet.counters.eveningContests || 0) + 1;
   if (classId === 'show' && place <= 3) pet.counters.showPlaces = (pet.counters.showPlaces || 0) + 1;
 
-  // promotion
-  const need = 60 + state.rank * 45;
+  /* promotion: consistency across events at this rank, not one lucky score */
   let promoted = false;
-  if (state.rank < RANKS.length - 1 && state.xp >= need) {
+  if (state.rank < RANKS.length - 1 && state.qualifying >= needQual) {
     state.rank++;
-    state.xp = 0;
+    state.qualifying = 0;
     promoted = true;
     pushJournal(pet, 'contest', `Promoted to ${RANKS[state.rank]} in ${cls.name}.`);
   }
@@ -853,21 +908,43 @@ export function runContest(pet, classId) {
   addBond(pet, place === 1 ? 3.6 : place <= 3 ? 2.2 : 1.1);
   pet.contest[classId] = state;
 
-  pushJournal(pet, 'contest', `${cls.name} \u2014 placed ${place}${place === 1 ? 'st (won)' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th'}.`);
+  pushJournal(pet, 'contest', `${cls.name} \u2014 placed ${place}${place === 1 ? 'st (won)' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th'} with ${score} points.`);
+
+  /* why it placed where it did: the strongest criterion, the one that cost
+     the most, and the gap to the place above */
+  const rows = routine.rows;
+  const best = rows.reduce((a, b) => (b.points > a.points ? b : a), rows[0] || { points: 0, label: '', max: 1 });
+  const worst = rows.reduce((a, b) => (b.points < a.points ? b : a), rows[0] || { points: 0, label: '', max: 1 });
+  const gap = place === 1 ? 0 : field[place - 2] - score;
+  const verdictBucket = place === 1 ? 'first' : place === 2 ? 'second' : place === 3 ? 'third' : place === 4 ? 'fourth' : place === 5 ? 'fifth' : 'sixth';
+  const verdict = pick(JUDGE_VERDICTS[verdictBucket] || JUDGE_VERDICTS.fourth);
 
   return {
     classId, className: cls.name, score, place, field, xpGain, promoted,
     rankBefore: RANKS[Math.max(0, state.rank - (promoted ? 1 : 0))],
     rankAfter: RANKS[state.rank],
-    nextNeed: 60 + state.rank * 45, xp: state.xp,
+    nextNeed: PROMOTION_NEED[state.rank] != null ? PROMOTION_NEED[state.rank] : 3,
+    qualifying: state.qualifying,
+    par,
+    qualified: qualifies,
+    routine,
+    best, worst, gap, verdict,
+    xp: state.xp,
   };
 }
 
 export function rankProgress(pet, classId) {
-  const state = pet.contest[classId] || { rank: 0, xp: 0 };
-  const need = 60 + state.rank * 45;
-  const atMax = state.rank >= RANKS.length - 1;
-  return { rank: RANKS[state.rank], rankIndex: state.rank, xp: state.xp, need, pct: atMax ? 100 : clamp((state.xp / need) * 100), atMax };
+  const state = pet.contest[classId] || { rank: 0, xp: 0, qualifying: 0 };
+  const rankIndex = state.rank || 0;
+  const atMax = rankIndex >= RANKS.length - 1;
+  const need = PROMOTION_NEED[rankIndex] != null ? PROMOTION_NEED[rankIndex] : 3;
+  const have = Math.min(state.qualifying || 0, need);
+  const par = PROMOTION_PAR[rankIndex] != null ? PROMOTION_PAR[rankIndex] : 46;
+  return {
+    rank: RANKS[rankIndex], rankIndex, need, have, par,
+    pct: atMax ? 100 : (have / need) * 100,
+    atMax, xp: state.xp || 0,
+  };
 }
 
 /* ------------------------------------------------------------ adventures */
@@ -1485,7 +1562,7 @@ export function seedDemoPet({ name, breedId, owner, stage = 'young', bond = 46, 
       { kind: 'play', label: 'Played fetch.', at: t - 2 * 3600000 },
     ];
   }
-  pet.contest.obedience = { rank: 1, xp: 28, entries: 3, best: 62, wins: 1 };
+  pet.contest.obedience = { rank: 1, xp: 28, entries: 3, best: 62, wins: 1, qualifying: 1 };
   pet.ribbons = [{
     id: uid('rib'), at: t - 86400000, class: 'obedience', className: 'Obedience', place: 2, rank: 'Novice', score: 58,
   }];

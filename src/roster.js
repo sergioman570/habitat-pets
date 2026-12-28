@@ -473,6 +473,138 @@ export const CONTEST_CLASSES = [
 
 export const RANKS = ['Beginner', 'Novice', 'Open', 'Champion', 'Grand Champion'];
 
+/* ---------- what a judge actually looks at ----------
+   Four criteria per class, 25 points each. Each one is scored from the pet's
+   real state, and the judge says something specific about it — a strength or
+   a flaw, never a generic number. Bands: great / good / mixed / poor. */
+export const CONTEST_CRITERIA = {
+  obedience: [
+    {
+      id: 'recall', label: 'Recall', max: 25, how: 'Comes when called',
+      great: 'Comes at a run, first time asked, straight to your feet.',
+      good: 'Comes, with one glance at the door first.',
+      mixed: 'Comes eventually, after a small detour past something interesting.',
+      poor: 'Does not come. The judge waits, kindly, for a long moment.',
+    },
+    {
+      id: 'sitstay', label: 'Sit and hold', max: 25, how: 'Sits and stays put',
+      great: 'Sits on the first ask and holds it like a statue.',
+      good: 'Sits well. A small shuffle of the paws.',
+      mixed: 'Sits, then stands, then sits again — mostly a wiggle.',
+      poor: 'Has not been taught to sit. The judge makes a gentle note.',
+    },
+    {
+      id: 'heelwork', label: 'Heelwork', max: 25, how: 'Walks to heel',
+      great: 'Walks at heel as though it were the easiest thing in the world.',
+      good: 'Heels well, drifts a little at the turns.',
+      mixed: 'Heels for a few steps, then remembers a smell.',
+      poor: 'Walks wherever it likes. The lead goes taut twice.',
+    },
+    {
+      id: 'focus', label: 'Focus', max: 25, how: 'Holds attention in the ring',
+      great: 'Eyes on you the whole time. Nothing else in the room exists.',
+      good: 'Attentive, with the occasional glance at the crowd.',
+      mixed: 'Attention wanders. The judge has seen worse, and better.',
+      poor: 'Would rather be elsewhere. It is very clear about this.',
+    },
+  ],
+  agility: [
+    {
+      id: 'startline', label: 'Start and pace', max: 25, how: 'Starts clean and fast',
+      great: 'Off the line like a shot, no hesitation at all.',
+      good: 'A clean start and a steady pace.',
+      mixed: 'Slow off the line, then finds a rhythm.',
+      poor: 'Stands at the start looking at you. The clock runs.',
+    },
+    {
+      id: 'weave', label: 'Weave', max: 25, how: 'Weaves the poles',
+      great: 'Through the poles in one flowing line, no mistakes.',
+      good: 'Weaves well, clips one pole near the end.',
+      mixed: 'Gets through, with a couple of backtracks.',
+      poor: 'Treats the poles as an obstacle to be avoided entirely.',
+    },
+    {
+      id: 'hurdle', label: 'Hurdles', max: 25, how: 'Clears the hurdles',
+      great: 'Clears every hurdle cleanly, and looks pleased about it.',
+      good: 'Clears them all. One is a little untidy.',
+      mixed: 'Knocks a bar. Recovers and carries on.',
+      poor: 'Goes round the hurdles. Technically a route.',
+    },
+    {
+      id: 'retrieve', label: 'Retrieve', max: 25, how: 'Returns the toy',
+      great: 'Brings it straight back and releases it on the first ask.',
+      good: 'Brings it back, holds on for a second before letting go.',
+      mixed: 'Brings it halfway, gets distracted, brings it the rest of the way.',
+      poor: 'Keeps the toy. Considers it theirs now.',
+    },
+  ],
+  show: [
+    {
+      id: 'coat', label: 'Coat and condition', max: 25, how: 'Looks well kept',
+      great: 'Immaculate. Every hair in place and shining.',
+      good: 'Clean and tidy. One or two hairs out of line.',
+      mixed: 'A little grubby from the day\u2019s adventures.',
+      poor: 'Muddy and scruffy. The judge is too polite to say so directly.',
+    },
+    {
+      id: 'carriage', label: 'Carriage', max: 25, how: 'Holds itself well',
+      great: 'Holds itself beautifully — head up, tail just so.',
+      good: 'Stands well, a little slouched at the shoulder.',
+      mixed: 'Sits down when it should be standing.',
+      poor: 'Slumps, sighs, and looks at the exit.',
+    },
+    {
+      id: 'poise', label: 'Poise', max: 25, how: 'Stands still to be looked at',
+      great: 'Stands perfectly still while being examined. A natural.',
+      good: 'Mostly still, with a small hopeful look at the judge.',
+      mixed: 'Fidgets. The judge waits for a calm moment.',
+      poor: 'Will not hold still for long enough to be seen properly.',
+    },
+    {
+      id: 'temperament', label: 'Temperament', max: 25, how: 'Manner in the ring',
+      great: 'Charming. The judge is visibly won over.',
+      good: 'Pleasant and easy. No complaints.',
+      mixed: 'A little nervous. Wants to be somewhere quieter.',
+      poor: 'Unsettled in the ring. It is not enjoying this, and it shows.',
+    },
+  ],
+};
+
+/* how many qualifying finishes at the current rank earn a promotion:
+   consistency across events, not one lucky afternoon */
+export const PROMOTION_NEED = [3, 4, 5, 6];
+
+/* the score a finish must reach to count toward promotion at each rank */
+export const PROMOTION_PAR = [46, 58, 70, 82];
+
+/* the judge's closing remark, by place */
+export const JUDGE_VERDICTS = {
+  first: [
+    'A clear winner. Everything the judge asked for was there.',
+    'Took the class on merit. Nothing to fault.',
+  ],
+  second: [
+    'A close second. One or two small things separated it from the winner.',
+    'Very good indeed. The judge would like to see this one again.',
+  ],
+  third: [
+    'Placed. There is real ability here, with rough edges still to sand down.',
+    'Third, and worth the ribbon. The judge noted what to work on.',
+  ],
+  fourth: [
+    'Just outside the ribbons. The judge wrote two words: nearly there.',
+    'Fourth. A fair result on the day, and something to build on.',
+  ],
+  fifth: [
+    'Fifth. Not its best afternoon, and the judge could see why.',
+    'Fifth. The judge suggests a quieter run-up next time.',
+  ],
+  sixth: [
+    'Last today, but the judge made a point of saying it was not for lack of trying.',
+    'Sixth. Some days go like this. The judge is still watching with interest.',
+  ],
+};
+
 /* ---------- unlocks ---------- */
 export const UNLOCKS = [
   { id: 'toy-ball', kind: 'toy', name: 'Chirpy Ball', note: 'A ball that squeaks. Fetch feels livelier.', cost: { contests: 1 }, icon: 'ball', tint: '#c96b4a' },

@@ -11,7 +11,8 @@ import {
 import { sfx, haptic } from './audio.js';
 import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
-  STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, RANKS, UNLOCKS, TOYS,
+  STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, CONTEST_CRITERIA,
+  PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
   ACCESSORIES, ADVENTURE_SPOTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, SPEECH, GAMES, pick,
 } from './roster.js';
 import * as E from './engine.js';
@@ -981,6 +982,7 @@ export function contestsScreen(ctx) {
         </div>
         <div class="tiny faint">${esc(c.name)} \u00b7 ${esc(c.blurb)}</div>
         <div class="progressdots">${RANKS.map((_, i) => `<i class="${i <= rp.rankIndex ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="tiny faint" style="margin-top:5px">${rp.atMax ? 'Highest level reached' : `${rp.have} of ${rp.need} qualifying finishes to move up`}</div>
       </div>
       ${icon('chev', 'listrow__chev')}
     </button>`;
@@ -992,7 +994,7 @@ export function contestsScreen(ctx) {
     title: 'Contests',
     sub: `${pet.name} \u00b7 ${E.rankProgress(pet, 'obedience').rank} in Obedience`,
     html: `
-      <div class="tiny faint" style="margin-bottom:10px">Judges look at preparation, not luck. Feed, rest and brush first \u2014 a tired or scruffy pet places honestly lower.</div>
+      <div class="tiny faint" style="margin-bottom:10px">Judges look at preparation, not luck. Feed, rest and brush first \u2014 a tired or scruffy pet places honestly lower. Promotion takes ${E.rankProgress(pet, 'obedience').need} qualifying finishes at your level, not one lucky afternoon.</div>
       <div class="stack">${classes}</div>
       ${ribbons.length ? `<div class="section-title">Ribbons <small>${pet.ribbons.length} total</small></div>
       <div class="stack">${ribbons.map(ribbonRow).join('')}</div>` : `<div class="section-title">Ribbons</div><div class="empty"><div class="empty__ic">${icon('medal')}</div><p>No ribbons yet. Place in the top three to earn one.</p></div>`}
@@ -1028,6 +1030,7 @@ function openContestRun(classId, ctx) {
   const n = pet.care.needs;
   const readiness = Math.round((n.energy * 0.3 + n.cleanliness * 0.2 + n.happiness * 0.3 + n.hunger * 0.1 + n.thirst * 0.1));
   const rp = E.rankProgress(pet, classId);
+  const criteria = CONTEST_CRITERIA[classId] || [];
   openSheet({
     title: `${cls.name}`,
     sub: `Entering ${esc(pet.name)} at ${rp.rank} level.`,
@@ -1035,49 +1038,158 @@ function openContestRun(classId, ctx) {
       <div class="row row--between" style="margin-bottom:12px">
         <div>
           <div class="tiny faint">Estimated form</div>
-          <div style="font-family:var(--font-display);font-size:26px">${score}</div>
+          <div style="font-family:var(--font-display);font-size:26px">${score}<span class="tiny faint"> / 100</span></div>
         </div>
         <div style="text-align:right">
           <div class="tiny faint">Readiness</div>
           <div style="font-weight:700;font-size:18px">${readiness}%</div>
         </div>
       </div>
+      <div class="tiny faint" style="margin-bottom:6px">The judge will score four things</div>
+      <div class="stack" style="gap:6px;margin-bottom:12px">
+        ${criteria.map((c) => `<div class="row row--between" style="font-size:13px">
+          <span>${esc(c.label)} <span class="faint">\u00b7 ${esc(c.how)}</span></span>
+          <span class="mono faint">${c.max}</span>
+        </div>`).join('')}
+      </div>
       ${readiness < 55 ? `<div class="banner banner--note" style="margin-bottom:12px">${icon('warn')}<div>Low readiness. A hungry, tired or dirty pet does not perform. This is not a penalty for its own sake \u2014 it is the same pet, just not at their best today.</div></div>` : ''}
-      <div class="tiny faint">Tricks: ${Object.keys(pet.tricks || {}).length}. Bond: ${Math.round(n.bond)}.</div>`,
+      <div class="tiny faint">Promotion needs ${rp.need} qualifying finishes at this level \u2014 top three with ${rp.par}+ points. You have ${rp.have}.</div>`,
     actions: [
       { label: 'Not yet' },
-      { label: 'Enter', variant: 'sage', onClick: () => { runContestNow(classId, ctx); return false; } },
+      { label: 'Enter the ring', variant: 'sage', onClick: () => { runContestNow(classId, ctx); return false; } },
     ],
   });
 }
 
+/* The routine plays out criterion by criterion, the judge saying something
+   specific about each, then the result explains exactly why it placed. */
 function runContestNow(classId, ctx) {
   const { pet } = ctx;
   const result = E.runContest(pet, classId);
   ctx.save();
+  const rows = result.routine.rows;
+  let timer = null;
+  let revealed = 0;
+
+  openSheet({
+    title: result.className,
+    sub: `${esc(pet.name)} \u00b7 ${esc(result.rankBefore)} class \u00b7 the judge is watching`,
+    body: `
+      <div class="judge-card" id="judge-rows">
+        ${rows.map((r, i) => `<div class="judge-row is-pending" data-row="${i}">
+          <div class="judge-row__head">
+            <span class="judge-row__label">${esc(r.label)}</span>
+            <span class="judge-row__pts" data-pts="${i}">\u2014</span>
+          </div>
+          <div class="judge-row__bar"><i data-bar="${i}" style="width:0%"></i></div>
+          <div class="judge-row__line" data-line="${i}"></div>
+        </div>`).join('')}
+      </div>
+      <div class="judge-total" id="judge-total"><span>Running total</span><b>0 / ${result.routine.max}</b></div>
+      <div id="contest-result"></div>`,
+    actions: [{ label: 'Skip to the result' }],
+    onMount: (body, sheet) => {
+      const actions = sheet.querySelector('.modal__actions');
+      if (actions) {
+        actions.innerHTML = '';
+        const skip = el('<button class="btn btn--ghost btn--block" type="button">Skip to the result</button>');
+        skip.addEventListener('click', () => {
+          if (timer) clearTimeout(timer);
+          for (let i = 0; i < rows.length; i++) revealJudgeRow(body, rows, i);
+          revealed = rows.length;
+          setRunningTotal(body, rows, revealed, result.routine.max);
+          showContestResult(body, sheet, result, pet, classId, ctx);
+        });
+        actions.appendChild(skip);
+      }
+      const step = (i) => {
+        if (!document.body.contains(body)) return;
+        if (i >= rows.length) { showContestResult(body, sheet, result, pet, classId, ctx); return; }
+        revealJudgeRow(body, rows, i);
+        revealed = i + 1;
+        setRunningTotal(body, rows, revealed, result.routine.max);
+        timer = setTimeout(() => step(i + 1), 900);
+      };
+      step(0);
+    },
+  });
+  ctx.rerenderSoft();
+}
+
+function revealJudgeRow(body, rows, i) {
+  const r = rows[i];
+  const row = body.querySelector(`[data-row="${i}"]`);
+  if (!row) return;
+  row.classList.remove('is-pending');
+  row.classList.add('is-revealed', `is-${r.band}`);
+  const pts = row.querySelector(`[data-pts="${i}"]`);
+  if (pts) pts.textContent = `${r.points}/${r.max}`;
+  const bar = row.querySelector(`[data-bar="${i}"]`);
+  if (bar) bar.style.width = `${(r.points / r.max) * 100}%`;
+  const line = row.querySelector(`[data-line="${i}"]`);
+  if (line) line.textContent = r.line;
+  sfx(r.band === 'great' || r.band === 'good' ? 'right' : 'tap');
+}
+
+function setRunningTotal(body, rows, count, max) {
+  const total = rows.slice(0, count).reduce((a, r) => a + r.points, 0);
+  const t = body.querySelector('#judge-total b');
+  if (t) t.textContent = `${total} / ${max}`;
+}
+
+function showContestResult(body, sheet, result, pet, classId, ctx) {
   const winner = result.place === 1;
   if (winner) { sfx('ribbon'); confetti(26); } else if (result.place <= 3) sfx('levelup'); else sfx('care');
   if (result.promoted) setTimeout(() => { sfx('levelup'); confetti(18); }, 500);
 
   const placeWord = ordSuffix(result.place);
-  openSheet({
-    title: winner ? 'First place' : `${placeWord} place`,
-    sub: `${esc(result.className)} \u00b7 ${esc(result.rankAfter)}`,
-    body: `
-      <div class="center" style="padding:6px 0 14px">
-        <div style="font-size:44px;line-height:1">${winner ? '\ud83c\udfc6' : result.place <= 3 ? '\ud83c\udf97\ufe0f' : '\ud83d\udc3e'}</div>
-        <div style="font-family:var(--font-display);font-size:22px;margin-top:6px">${placeWord} of 6</div>
-        <div class="tiny faint">Score ${result.score} \u00b7 +${result.xpGain} experience</div>
+  const best = result.best;
+  const worst = result.worst;
+  const why = winner
+    ? `Won on ${esc(best.label.toLowerCase())} (${best.points}/${best.max})${(worst.band === 'mixed' || worst.band === 'poor') ? `, even with ${esc(worst.label.toLowerCase())} at only ${worst.points}/${worst.max}.` : ', with nothing the judge could fault.'}`
+    : `${placeWord} with ${result.score} points \u2014 ${result.gap} short of ${ordSuffix(result.place - 1)}. ${esc(best.label)} was the strongest part (${best.points}/${best.max}); ${esc(worst.label.toLowerCase())} cost the most (${worst.points}/${worst.max}).`;
+  const rpAfter = E.rankProgress(pet, classId);
+
+  const html = `
+    <div class="contest-verdict">
+      <div class="contest-verdict__place">${placeWord} place</div>
+      <div class="tiny faint">${result.score} of 100 \u00b7 +${result.xpGain} experience</div>
+    </div>
+    ${result.promoted ? `<div class="banner banner--note" style="margin-bottom:10px">${icon('sparkle')}<div><b>Promoted to ${esc(result.rankAfter)}.</b> The field will be harder from here.</div></div>` : ''}
+    <div class="banner banner--note" style="margin-bottom:12px">${icon('info')}<div>${esc(result.verdict)}</div></div>
+    <div class="card pad" style="margin-bottom:12px">
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">Why it went that way</div>
+      <div class="tiny" style="line-height:1.6">${why}</div>
+      <div class="divider"></div>
+      <div class="row row--between tiny" style="margin-bottom:4px"><span class="faint">Strongest</span><span>${esc(best.label)} (${best.points}/${best.max})</span></div>
+      <div class="row row--between tiny"><span class="faint">Cost the most</span><span>${esc(worst.label)} (${worst.points}/${worst.max})</span></div>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <div class="row row--between" style="margin-bottom:6px">
+        <div style="font-weight:700;font-size:13.5px">Promotion</div>
+        <div class="tiny faint">${rpAfter.atMax ? 'Highest level' : `${rpAfter.have} of ${rpAfter.need} qualifying finishes`}</div>
       </div>
-      ${result.promoted ? `<div class="banner banner--note" style="margin-bottom:12px">${icon('sparkle')}<div><b>Promoted to ${esc(result.rankAfter)}.</b> The field will be harder from here.</div></div>` : ''}
-      <div class="tiny faint" style="margin-bottom:6px">Field</div>
-      <div class="stack" style="gap:4px">${result.field.map((s, i) => `
-        <div class="row row--between" style="font-size:13px;${s === result.score ? 'font-weight:700' : ''}">
-          <span>${ordSuffix(i + 1)}${s === result.score ? ` \u2014 ${esc(pet.name)}` : ''}</span>
-          <span class="mono faint">${s}</span>
-        </div>`).join('')}</div>
-      <div class="tiny faint" style="margin-top:12px">${esc(winner ? pick(SPEECH.contestWin) : pick(SPEECH.contestLose))}</div>`,
-  });
+      <div class="meter__track" style="height:6px"><div class="meter__fill" style="width:${rpAfter.pct}%;background:var(--sage)"></div></div>
+      <div class="tiny faint" style="margin-top:6px">${result.promoted ? `Moved up to ${esc(rpAfter.rank)}.` : (result.qualified ? 'This finish counts toward promotion.' : `Does not count: it needs a top-three place and ${result.par}+ points.`)}</div>
+    </div>
+    <div class="tiny faint" style="margin-bottom:6px">Field</div>
+    <div class="stack" style="gap:4px">${result.field.map((s, i) => `
+      <div class="row row--between" style="font-size:13px;${s === result.score ? 'font-weight:700' : ''}">
+        <span>${ordSuffix(i + 1)}${s === result.score ? ` \u2014 ${esc(pet.name)}` : ''}</span>
+        <span class="mono faint">${s}</span>
+      </div>`).join('')}</div>
+    <div class="tiny faint" style="margin-top:12px">${esc(winner ? pick(SPEECH.contestWin) : pick(SPEECH.contestLose))}</div>`;
+
+  const host = body.querySelector('#contest-result');
+  if (host) host.innerHTML = html;
+
+  const actions = sheet.querySelector('.modal__actions');
+  if (actions) {
+    actions.innerHTML = '';
+    const done = el('<button class="btn btn--primary btn--block" type="button">Done</button>');
+    done.addEventListener('click', () => { closeSheet(); ctx.rerenderSoft(); });
+    actions.appendChild(done);
+  }
   ctx.rerenderSoft();
 }
 

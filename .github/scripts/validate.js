@@ -798,6 +798,77 @@ async function main() {
   }
   ok('memory feeds behaviour: the pet waits at your usual time');
 
+  /* 23. contests are judged routines: four scored criteria with a judge line
+     each, a result that explains the placing, and promotion by consistency */
+  try {
+    const roster3 = engine.storeRoster('2026-04-04');
+    const p = engine.candidateToPet(roster3[0], { name: 'Judge', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(p);
+    p.care.needs = { hunger: 80, thirst: 80, cleanliness: 80, energy: 80, happiness: 80, bond: 70 };
+    p.samples.peakBond = 70;
+    p.tricks = { sit: 2, recall: 2, paw: 1 };
+    p.stage = 'adult';
+
+    const routine = engine.contestRoutine(p, 'obedience');
+    if (!routine.rows || routine.rows.length !== 4) fail(`obedience routine should have 4 criteria, got ${routine.rows && routine.rows.length}`);
+    if (routine.max !== 100) fail(`routine max should be 100, got ${routine.max}`);
+    const sum = routine.rows.reduce((a, r) => a + r.points, 0);
+    if (sum !== routine.total) fail('routine total should equal the sum of its criteria');
+    for (const r of routine.rows) {
+      if (!r.label) fail('a criterion has no label');
+      if (!r.line || typeof r.line !== 'string' || r.line.length < 8) fail(`criterion ${r.id} has no judge line`);
+      if (r.points < 0 || r.points > r.max) fail(`criterion ${r.id} points out of range`);
+      if (!['great', 'good', 'mixed', 'poor'].includes(r.band)) fail(`criterion ${r.id} bad band ${r.band}`);
+    }
+    if (routine.total !== engine.petContestScore(p, 'obedience')) fail('petContestScore should equal the routine total');
+
+    // the judge reacts to state: a filthy pet scores worse on coat in show
+    const clean = JSON.parse(JSON.stringify(p));
+    clean.care.needs.cleanliness = 95;
+    const muddy = JSON.parse(JSON.stringify(p));
+    muddy.care.needs.cleanliness = 15;
+    const coatClean = engine.contestRoutine(clean, 'show').rows.find((r) => r.id === 'coat');
+    const coatMuddy = engine.contestRoutine(muddy, 'show').rows.find((r) => r.id === 'coat');
+    if (!(coatClean.points > coatMuddy.points)) fail('a clean coat should score higher than a muddy one');
+    if (coatClean.line === coatMuddy.line) fail('the judge should say something different about clean vs muddy');
+
+    // a contest result explains the placing
+    const res = engine.runContest(p, 'obedience');
+    if (!res || !res.routine || !res.best || !res.worst) fail('runContest should return the routine and the strongest/weakest criterion');
+    if (res.place === 1 && res.gap !== 0) fail('a winner should have a gap of 0');
+    if (res.place > 1 && typeof res.gap !== 'number') fail('a non-winner should report the gap to the place above');
+    if (!res.verdict || res.verdict.length < 8) fail('a contest result should carry a judge verdict');
+    if (res.field.length !== 6) fail('the field should be six (five rivals and the pet)');
+
+    // promotion by consistency: one good finish is not enough
+    const p2 = engine.candidateToPet(roster3[0], { name: 'Steady', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(p2);
+    p2.care.needs = { hunger: 90, thirst: 90, cleanliness: 95, energy: 95, happiness: 95, bond: 95 };
+    p2.samples.peakBond = 95;
+    p2.tricks = { sit: 3, recall: 3, paw: 3, spin: 3 };
+    p2.stage = 'adult';
+    p2.contest.obedience = { rank: 0, xp: 0, entries: 0, best: 0, wins: 0, qualifying: 0 };
+    let promotedOnFirst = false;
+    let results = 0;
+    for (let i = 0; i < 12; i++) {
+      p2.care.needs = { hunger: 90, thirst: 90, cleanliness: 95, energy: 95, happiness: 95, bond: 95 };
+      const r = engine.runContest(p2, 'obedience');
+      results++;
+      if (r.promoted) {
+        if (results === 1) promotedOnFirst = true;
+        break;
+      }
+    }
+    if (promotedOnFirst) fail('promotion should not happen on a single result');
+    const rp = engine.rankProgress(p2, 'obedience');
+    if (p2.contest.obedience.rank === 0) fail('a consistently strong pet should eventually be promoted');
+    if (rp.need !== 4) fail(`Novice should need 4 qualifying finishes, got ${rp.need}`);
+    if (rp.par !== 58) fail(`Novice par should be 58, got ${rp.par}`);
+  } catch (e) {
+    fail('contest judging checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('contests: judged criteria, judge lines, explained placings, consistency promotion');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }
