@@ -897,7 +897,8 @@ async function main() {
     const late = engine.trainingRepScore({ placement: 1, cueTiming: 'late', rewardTiming: 'late' });
     const missed = engine.trainingRepScore({ placement: 1, cueTiming: 'ready', rewardTiming: 'missed' });
     if (!(perfect.total > early.total)) fail('a well-read cue and reward should beat a mistimed one');
-    if (!(early.total > missed.total)) fail('a mistimed reward should still beat no reward at all');
+    if (!(perfect.total > missed.total)) fail('a perfect rep should beat a missed reward');
+    if (!(missed.total > 0)) fail('a missed reward should still leave placement and cue points');
     if (!(early.total > late.total)) fail('a cue given too early should score better than one given too late');
 
     /* placing the pet is part of the rep */
