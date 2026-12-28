@@ -841,9 +841,10 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   border-radius: var(--r-md);
   background: var(--paper);
   padding: 9px 12px 10px;
-  transition: opacity 240ms ease, transform 240ms ease, border-color 240ms ease;
 }
-.judge-row.is-pending { opacity: 0.42; }
+/* no opacity/width transitions here: if frames are throttled a transitioned
+   value can freeze at its start, leaving the row dim or the bar empty */
+.judge-row.is-pending { opacity: 0.45; }
 .judge-row.is-revealed { opacity: 1; }
 .judge-row__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .judge-row__label { font-size: 13.5px; font-weight: 700; }
@@ -851,7 +852,7 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 .judge-row.is-great .judge-row__pts { color: var(--sage-deep); }
 .judge-row.is-poor .judge-row__pts { color: var(--clay-deep); }
 .judge-row__bar { height: 5px; border-radius: 99px; background: rgba(58, 50, 40, 0.09); overflow: hidden; margin: 6px 0 6px; }
-.judge-row__bar i { display: block; height: 100%; border-radius: 99px; background: var(--sage); transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1); }
+.judge-row__bar i { display: block; height: 100%; border-radius: 99px; background: var(--sage); }
 .judge-row.is-mixed .judge-row__bar i { background: var(--sun); }
 .judge-row.is-poor .judge-row__bar i { background: var(--clay); }
 .judge-row__line { font-size: 12px; line-height: 1.45; color: var(--ink-soft); min-height: 1.45em; }

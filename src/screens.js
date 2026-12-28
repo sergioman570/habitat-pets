@@ -1174,8 +1174,8 @@ function showContestResult(body, sheet, result, pet, classId, ctx) {
     </div>
     <div class="tiny faint" style="margin-bottom:6px">Field</div>
     <div class="stack" style="gap:4px">${result.field.map((s, i) => `
-      <div class="row row--between" style="font-size:13px;${s === result.score ? 'font-weight:700' : ''}">
-        <span>${ordSuffix(i + 1)}${s === result.score ? ` \u2014 ${esc(pet.name)}` : ''}</span>
+      <div class="row row--between" style="font-size:13px;${i === result.place - 1 ? 'font-weight:700' : ''}">
+        <span>${ordSuffix(i + 1)}${i === result.place - 1 ? ` \u2014 ${esc(pet.name)}` : ''}</span>
         <span class="mono faint">${s}</span>
       </div>`).join('')}</div>
     <div class="tiny faint" style="margin-top:12px">${esc(winner ? pick(SPEECH.contestWin) : pick(SPEECH.contestLose))}</div>`;

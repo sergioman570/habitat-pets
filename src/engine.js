@@ -858,10 +858,14 @@ export function runContest(pet, classId) {
 
   // rival field scales with your rank
   const rankBase = 34 + state.rank * 26;
-  const rivals = [];
-  for (let i = 0; i < 5; i++) rivals.push(Math.round(rankBase + Math.random() * 30 - 6));
-  const field = [...rivals, score].sort((a, b) => b - a);
-  const place = field.indexOf(score) + 1;
+  const entries = [];
+  for (let i = 0; i < 5; i++) entries.push({ score: Math.round(rankBase + Math.random() * 30 - 6), isPet: false });
+  entries.push({ score, isPet: true });
+  /* on an exact tie the pet takes the better place, and the pet is marked by
+     identity rather than by score so equal scores are never shown as the pet */
+  entries.sort((a, b) => (b.score - a.score) || (a.isPet ? -1 : 1));
+  const place = entries.findIndex((e) => e.isPet) + 1;
+  const field = entries.map((e) => e.score);
 
   const par = PROMOTION_PAR[state.rank] != null ? PROMOTION_PAR[state.rank] : 46;
   const needQual = PROMOTION_NEED[state.rank] != null ? PROMOTION_NEED[state.rank] : 3;

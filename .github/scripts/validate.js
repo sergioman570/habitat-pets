@@ -840,6 +840,11 @@ async function main() {
     if (res.place > 1 && typeof res.gap !== 'number') fail('a non-winner should report the gap to the place above');
     if (!res.verdict || res.verdict.length < 8) fail('a contest result should carry a judge verdict');
     if (res.field.length !== 6) fail('the field should be six (five rivals and the pet)');
+    if (!(res.place >= 1 && res.place <= 6)) fail(`place out of range: ${res.place}`);
+    if (res.field[res.place - 1] !== res.score) fail('the pet should sit at its reported place in the field');
+    for (let i = 1; i < res.field.length; i++) {
+      if (res.field[i] > res.field[i - 1]) fail('the field should be sorted best first');
+    }
 
     // promotion by consistency: one good finish is not enough
     const p2 = engine.candidateToPet(roster3[0], { name: 'Steady', owner: { id: 'o1', name: 'Sam' } });
