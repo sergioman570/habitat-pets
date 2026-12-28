@@ -1575,8 +1575,7 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   display: block;
   width: 100%;
   height: auto;
-  user-select: none;
-  -webkit-user-select: none;
+  -webkit-touch-callout: default;
 }
 .photo-meta {
   display: flex;
