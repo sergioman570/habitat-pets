@@ -13,7 +13,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, CONTEST_CRITERIA,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, SPEECH, GAMES, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, pick,
 } from './roster.js';
 import * as E from './engine.js';
 import * as B from './behaviour.js';
@@ -692,74 +692,459 @@ export function openTrainSheet(ctx, root) {
   const { pet } = ctx;
   const render = () => TRICKS.map((t) => {
     const lvl = E.trickLevel(pet, t.id);
+    const prog = E.trickProgress(pet, t.id);
+    const bar = prog.maxed ? '' : `<div class="trickprog"><div class="trickprog__track"><div class="trickprog__fill" style="width:${Math.round(prog.pct)}%"></div></div><span>${prog.progress}/${prog.need} practice</span></div>`;
     return `<div class="trickrow">
       <div class="grow">
         <div style="font-size:14px;font-weight:650">${esc(t.name)}</div>
         <div class="tiny faint">${esc(t.blurb)}</div>
+        ${bar}
       </div>
       <div class="trickrow__pips">${[1, 2, 3].map((i) => `<i class="${lvl >= i ? 'on' : ''}"></i>`).join('')}</div>
-      <button class="btn btn--sm ${lvl >= t.levelMax ? '' : 'btn--sage'}" data-trick="${t.id}" ${lvl >= t.levelMax ? 'disabled' : ''}>
-        ${lvl >= t.levelMax ? 'Known' : 'Teach'}
+      <button class="btn btn--sm ${lvl >= t.levelMax ? '' : 'btn--sage'}" data-trick="${t.id}">
+        ${lvl >= t.levelMax ? 'Practise' : 'Course'}
       </button>
     </div>`;
   }).join('');
 
   openSheet({
-    title: 'Training',
-    sub: `${pet.name} is at energy ${Math.round(pet.care.needs.energy)}. Tired pets learn slowly and honestly.`,
+    title: 'Obedience course',
+    sub: `${pet.name} is at energy ${Math.round(pet.care.needs.energy)}. Place them, read their tells, cue on the still moment and time the reward.`,
     body: `<div id="trick-list">${render()}</div>
       <div class="divider"></div>
       <button class="btn btn--ghost btn--block" id="name-check">${icon('user')} Practise their name</button>`,
     onMount: (body) => {
-      const bind = () => {
-        body.querySelectorAll('[data-trick]').forEach((b) => {
-          if (b.disabled) return;
-          b.addEventListener('click', () => runTrainAttempt(b.dataset.trick, ctx));
+      body.querySelectorAll('[data-trick]').forEach((b) => {
+        b.addEventListener('click', () => {
+          closeSheet();
+          startTrainingCourse(ctx, b.dataset.trick);
         });
-      };
-      bind();
+      });
       body.querySelector('#name-check')?.addEventListener('click', () => openNameGame(ctx));
     },
   });
 }
 
-function runTrainAttempt(trickId, ctx) {
+/* the hands-on obedience course: place the pet, read its tells, give the cue
+   at the right moment and time the reward. Practice — not a dice roll — is
+   what teaches the trick. */
+
+let courseCleanup = null;
+
+function closeCourse() {
+  if (courseCleanup) {
+    try { courseCleanup(); } catch (e) {}
+    courseCleanup = null;
+  }
+}
+
+function courseTellLine(bucket) {
+  const list = TRAINING_TELLS[bucket];
+  return Array.isArray(list) && list.length ? pick(list) : '';
+}
+
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
+}
+
+function startTrainingCourse(ctx, trickId) {
   const { pet } = ctx;
-  const res = E.trainPet(pet, trickId);
-  ctx.save();
-  if (res.maxed) { toast(`${pet.name} already has ${res.trick?.name} down perfectly.`); return; }
-  if (res.ok) {
-    sfx('right');
-    haptic('light');
-    petNotice(pet, pick(SPEECH.trickSuccess), { mood: 'good' });
-    if (res.level === 3) { sfx('levelup'); confetti(14); }
-  } else {
-    sfx('wrong');
-    petNotice(pet, pick(SPEECH.trickFail), { mood: 'care' });
-  }
-  // rebuild the sheet body in place
-  const body = document.querySelector('.modal__body');
-  if (body && body.querySelector('#trick-list')) {
-    const lvlMap = TRICKS.map((t) => {
-      const lvl = E.trickLevel(pet, t.id);
-      return `<div class="trickrow">
-        <div class="grow">
-          <div style="font-size:14px;font-weight:650">${esc(t.name)}</div>
-          <div class="tiny faint">${esc(t.blurb)}</div>
+  const trick = TRICKS.find((t) => t.id === trickId);
+  if (!trick) return;
+  closeCourse();
+
+  const breed = breedById(pet.breed);
+  const REP_TOTAL = E.COURSE_REPS;
+  const MAT = { x: 0.5, y: 0.74, rx: 0.24, ry: 0.1 };
+
+  const host = el(`<div class="course-host" id="course-host" role="dialog" aria-modal="true" aria-label="Obedience course: ${esc(trick.name)}">
+    <div class="course-top">
+      <button class="btn btn--icon btn--ghost btn--sm" id="course-x" aria-label="Leave the course">${icon('x')}</button>
+      <div class="grow">
+        <div class="course-title">${esc(trick.name)} &middot; obedience course</div>
+        <div class="course-sub" id="course-sub"></div>
+      </div>
+    </div>
+    <div class="course-stage" id="course-stage" data-tell="none">
+      ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet))}
+      <div class="course-mat" id="course-mat"></div>
+      <div class="course-pet" id="course-pet"></div>
+      <div class="course-tell" id="course-tell" aria-live="polite"></div>
+    </div>
+    <div class="course-panel">
+      <div class="course-steps" id="course-steps"></div>
+      <div class="course-guide" id="course-guide"></div>
+      <div class="course-bar" id="course-bar" hidden>
+        <div class="course-bar__track">
+          <div class="course-bar__sweet" id="course-sweet"></div>
+          <div class="course-bar__knob" id="course-knob"></div>
         </div>
-        <div class="trickrow__pips">${[1, 2, 3].map((i) => `<i class="${lvl >= i ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="btn btn--sm ${lvl >= t.levelMax ? '' : 'btn--sage'}" data-trick="${t.id}" ${lvl >= t.levelMax ? 'disabled' : ''}>
-          ${lvl >= t.levelMax ? 'Known' : 'Teach'}
-        </button>
-      </div>`;
-    }).join('');
-    body.querySelector('#trick-list').innerHTML = lvlMap;
-    body.querySelectorAll('[data-trick]').forEach((b) => {
-      if (b.disabled) return;
-      b.addEventListener('click', () => runTrainAttempt(b.dataset.trick, ctx));
+      </div>
+      <div class="course-actions" id="course-actions"></div>
+      <div class="course-reps" id="course-reps"></div>
+    </div>
+  </div>`);
+  document.body.appendChild(host);
+  document.body.style.overflow = 'hidden';
+
+  const stageEl = host.querySelector('#course-stage');
+  const petEl = host.querySelector('#course-pet');
+  const tellEl = host.querySelector('#course-tell');
+  const subEl = host.querySelector('#course-sub');
+  const stepsEl = host.querySelector('#course-steps');
+  const guideEl = host.querySelector('#course-guide');
+  const barEl = host.querySelector('#course-bar');
+  const sweetEl = host.querySelector('#course-sweet');
+  const knobEl = host.querySelector('#course-knob');
+  const actionsEl = host.querySelector('#course-actions');
+  const repsEl = host.querySelector('#course-reps');
+
+  const state = {
+    phase: 'place',        // place | watch | response | repResult | done
+    placement: 0,
+    tell: 'settling',
+    tellUntil: 0,
+    cueTiming: null,
+    responseStart: 0,
+    responseDur: 1400,
+    sweet: [0.5, 0.85],
+    core: [0.6, 0.75],
+    responseZone: '',
+    reps: [],
+    repScores: [],
+    cond: E.courseConditions(pet, trickId),
+  };
+
+  let raf = 0;
+  let drag = null;
+  let petPos = { x: 0.16, y: 0.8 };
+
+  const showPet = (mood) => {
+    petEl.innerHTML = petSVG(breed, {
+      stageId: pet.stage,
+      mood: mood || 'content',
+      accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
+      label: pet.name,
     });
-  }
-  ctx.rerenderSoft();
+  };
+
+  const placePetAt = (x, y) => {
+    petPos = { x: Math.max(0.08, Math.min(0.92, x)), y: Math.max(0.5, Math.min(0.92, y)) };
+    petEl.style.left = `${petPos.x * 100}%`;
+    petEl.style.top = `${petPos.y * 100}%`;
+  };
+
+  const matDistance = (x, y) => Math.hypot((x - MAT.x) / MAT.rx, (y - MAT.y) / MAT.ry);
+
+  const updateHeader = () => {
+    const prog = E.trickProgress(pet, trickId);
+    const lvl = E.trickLevel(pet, trickId);
+    subEl.textContent = `${pet.name} \u00b7 level ${lvl}${prog.maxed ? ' \u00b7 known perfectly' : ` \u00b7 practice ${prog.progress}/${prog.need}`}`;
+  };
+
+  const updateSteps = () => {
+    const order = [['place', 'Place'], ['cue', 'Cue'], ['reward', 'Reward']];
+    const cur = state.phase === 'place' ? 0 : state.phase === 'watch' ? 1 : state.phase === 'response' ? 2 : 3;
+    stepsEl.innerHTML = order.map(([, label], i) => `<span class="cstep ${i === cur ? 'is-on' : ''} ${i < cur ? 'is-done' : ''}">${i + 1} ${label}</span>`).join('<span class="cstep__sep">&rarr;</span>');
+  };
+
+  const updateReps = () => {
+    repsEl.innerHTML = Array.from({ length: REP_TOTAL }, (_, i) => {
+      const r = state.repScores[i];
+      return `<i class="crep ${r ? `is-${r.grade}` : ''}" title="Rep ${i + 1}${r ? `: ${r.grade}` : ''}"></i>`;
+    }).join('');
+  };
+
+  const setTell = (tell) => {
+    const now = performance.now();
+    let ms;
+    if (tell === 'settling') ms = 1050 + Math.random() * 600;
+    else if (tell === 'ready') ms = (1150 + Math.random() * 420) * state.cond.readySlack;
+    else ms = 950 + Math.random() * 520;
+    state.tell = tell;
+    state.tellUntil = now + Math.max(700, ms);
+    petEl.dataset.tell = tell;
+    showPet(tell === 'restless' ? 'hungry' : 'content');
+    tellEl.textContent = courseTellLine(tell);
+  };
+
+  const startPlace = () => {
+    state.phase = 'place';
+    state.placement = 0;
+    state.cueTiming = null;
+    petEl.dataset.tell = 'none';
+    showPet('content');
+    placePetAt(0.16, 0.8);
+    tellEl.textContent = '';
+    barEl.hidden = true;
+    guideEl.innerHTML = `Drag ${esc(pet.name)} onto the mat to place them. <span class="tiny faint">Placement is part of the rep.</span>`;
+    actionsEl.innerHTML = '';
+    updateSteps();
+    updateReps();
+    updateHeader();
+  };
+
+  const startWatch = () => {
+    state.phase = 'watch';
+    guideEl.innerHTML = `Watch ${esc(pet.name)}. Give the cue when the tells say they are still and waiting for you.`;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="cue">Give the cue \u2014 &ldquo;${esc(trick.cue)}&rdquo;</button>`;
+    updateSteps();
+    barEl.hidden = true;
+    setTell('settling');
+  };
+
+  const tryPlace = () => {
+    if (state.phase !== 'place') return;
+    const d = matDistance(petPos.x, petPos.y);
+    if (d > 1) {
+      guideEl.innerHTML = `Almost \u2014 ${esc(pet.name)} is not on the mat yet. Drag them onto the oval.`;
+      sfx('wrong');
+      return;
+    }
+    state.placement = clamp01(1 - d * 0.62);
+    sfx('tap');
+    haptic('light');
+    startWatch();
+  };
+
+  const scaleBand = (band, factor) => {
+    const mid = (band[0] + band[1]) / 2;
+    const half = ((band[1] - band[0]) / 2) * factor;
+    return [Math.max(0.05, mid - half), Math.min(0.97, mid + half)];
+  };
+
+  const beginResponse = () => {
+    const now = performance.now();
+    state.phase = 'response';
+    state.responseStart = now;
+    state.responseZone = 'windup';
+    const goodCue = state.cueTiming === 'ready';
+    state.responseDur = goodCue ? 1450 : 1900;
+    const slack = state.cond.holdSlack;
+    state.sweet = scaleBand(goodCue ? [0.42, 0.86] : [0.55, 0.8], slack);
+    state.core = scaleBand(goodCue ? [0.56, 0.76] : [0.63, 0.73], slack * 0.85);
+    sweetEl.style.left = `${state.sweet[0] * 100}%`;
+    sweetEl.style.width = `${Math.max(2, (state.sweet[1] - state.sweet[0]) * 100)}%`;
+    knobEl.style.left = '0%';
+    barEl.hidden = false;
+    petEl.dataset.tell = 'windup';
+    showPet('content');
+    tellEl.textContent = courseTellLine('winding');
+    guideEl.innerHTML = `Watch the hold. Tap <b>Reward</b> while ${esc(pet.name)} is holding the trick \u2014 not before, not after.`;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="reward">Reward ${esc(pet.name)}</button>`;
+    updateSteps();
+  };
+
+  const completeRep = (rewardTiming) => {
+    if (state.phase !== 'response') return;
+    const raw = { placement: state.placement, cueTiming: state.cueTiming, rewardTiming };
+    const rep = E.trainingRepScore(raw);
+    state.reps.push(raw);
+    state.repScores.push(rep);
+    state.phase = 'repResult';
+    barEl.hidden = true;
+    petEl.dataset.tell = 'done';
+    showPet(rep.grade === 'perfect' || rep.grade === 'good' ? 'happy' : 'sad');
+    tellEl.textContent = pick(rep.grade === 'poor' || rep.grade === 'mixed' ? SPEECH.trickFail : SPEECH.trickSuccess);
+    if (rep.grade === 'perfect') { sfx('levelup'); haptic('light'); }
+    else if (rep.grade === 'good') sfx('right');
+    else if (rep.grade === 'mixed') sfx('tap');
+    else sfx('wrong');
+
+    const cueKey = { ready: 'cueRight', early: 'cueEarly', late: 'cueLate' }[state.cueTiming];
+    const rewardKey = {
+      perfect: 'rewardPerfect', good: 'rewardGood', early: 'rewardEarly',
+      late: 'rewardLate', missed: 'rewardMissed',
+    }[rewardTiming];
+    const gradeWord = { perfect: 'Perfect rep', good: 'Good rep', mixed: 'Half there', poor: 'Not this time' }[rep.grade];
+    guideEl.innerHTML = `<div class="course-result is-${rep.grade}">
+      <div class="row row--between"><b>${gradeWord}</b><span class="mono">${rep.total}/100</span></div>
+      <div class="course-breakdown">
+        <span>Place ${rep.placementPoints}/10</span>
+        <span>Cue ${rep.cuePoints}/40</span>
+        <span>Reward ${rep.rewardPoints}/50</span>
+      </div>
+      <div class="tiny faint" style="margin-top:4px">${esc(courseTellLine(cueKey))} ${esc(courseTellLine(rewardKey))}</div>
+    </div>`;
+    const last = state.reps.length >= REP_TOTAL;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="${last ? 'finish' : 'next'}">${last ? 'Finish the course' : 'Next rep'}</button>`;
+    updateSteps();
+    updateReps();
+  };
+
+  const giveCue = () => {
+    if (state.phase !== 'watch') return;
+    const timing = state.tell === 'ready' ? 'ready' : state.tell === 'restless' ? 'late' : 'early';
+    state.cueTiming = timing;
+    sfx(timing === 'ready' ? 'right' : 'tap');
+    haptic('light');
+    beginResponse();
+  };
+
+  const giveReward = () => {
+    if (state.phase !== 'response') return;
+    const now = performance.now();
+    const p = clamp01((now - state.responseStart) / state.responseDur);
+    let timing;
+    if (p < state.sweet[0]) timing = 'early';
+    else if (p > state.sweet[1]) timing = 'late';
+    else if (p >= state.core[0] && p <= state.core[1]) timing = 'perfect';
+    else timing = 'good';
+    completeRep(timing);
+  };
+
+  const updateResponse = (now) => {
+    const p = clamp01((now - state.responseStart) / state.responseDur);
+    knobEl.style.left = `${p * 100}%`;
+    const zone = p < state.sweet[0] ? 'windup' : p <= state.sweet[1] ? 'hold' : 'slip';
+    if (zone !== state.responseZone) {
+      state.responseZone = zone;
+      if (zone === 'windup') {
+        petEl.dataset.tell = 'windup';
+        showPet('content');
+        tellEl.textContent = courseTellLine('winding');
+      } else if (zone === 'hold') {
+        petEl.dataset.tell = 'hold';
+        showPet('happy');
+        tellEl.textContent = courseTellLine('hold');
+        sfx('tap');
+        haptic('light');
+      } else {
+        petEl.dataset.tell = 'slip';
+        showPet('hungry');
+        tellEl.textContent = courseTellLine('slip');
+      }
+    }
+    if (p >= 1) completeRep('missed');
+  };
+
+  const openSummary = (summary) => {
+    const reps = summary.reps;
+    const gradeChip = (r) => `<span class="chip ${r.grade === 'perfect' ? 'chip--sage' : r.grade === 'good' ? 'chip--sky' : r.grade === 'mixed' ? 'chip--sun' : 'chip--clay'}">${r.total}</span>`;
+    const pctDone = summary.maxed ? 100 : Math.round((summary.progress / summary.need) * 100);
+    const petLine = summary.leveled.length || summary.scored >= 160
+      ? pick(SPEECH.trickSuccess)
+      : 'Every rep teaches something. The practice stays with them.';
+    openSheet({
+      title: summary.leveled.length ? `${esc(trick.name)} moved up a level` : `Practice kept \u00b7 ${esc(trick.name)}`,
+      sub: summary.leveled.length
+        ? `${esc(pet.name)} is now at level ${summary.levelAfter}.`
+        : `${esc(pet.name)} is learning ${esc(trick.name)}, one honest rep at a time.`,
+      body: `
+        <div class="row" style="gap:6px;justify-content:center;margin-bottom:10px">
+          ${reps.map(gradeChip).join('')}
+        </div>
+        <div class="tiny" style="line-height:1.6;text-align:center">${esc(petLine)}</div>
+        <div class="section-title" style="margin:14px 2px 6px">Practice</div>
+        <div class="row row--between tiny faint" style="margin-bottom:5px">
+          <span>${esc(trick.name)} &middot; level ${summary.levelAfter}</span>
+          <span class="mono">${summary.maxed ? 'known perfectly' : `${summary.progress}/${summary.need}`}</span>
+        </div>
+        <div class="meter__track" style="height:8px"><div class="meter__fill" style="width:${pctDone}%;background:var(--sage)"></div></div>
+        <div class="tiny faint" style="margin-top:12px;line-height:1.6">${summary.maxed ? `${esc(pet.name)} knows ${esc(trick.name)} perfectly now.` : `+${summary.gained} practice this session${summary.leveled.length ? ' \u00b7 level up' : ''}.`}</div>`,
+      actions: [{ label: 'Back to the course list', variant: 'primary', onClick: () => { setTimeout(() => openTrainSheet(ctx), 40); } }],
+    });
+  };
+
+  const finishCourse = () => {
+    if (state.phase === 'done' || state.reps.length < 1) return;
+    state.phase = 'done';
+    const summary = E.finishTrainingSession(pet, trickId, state.reps);
+    ctx.save();
+    closeCourse();
+    ctx.rerenderSoft();
+    if (!summary || !summary.ok) { toast('The session could not be saved.', { kind: 'care' }); return; }
+    if (summary.leveled.length) { sfx('levelup'); confetti(18); haptic('light'); } else sfx('happy');
+    openSummary(summary);
+  };
+
+  const nextRep = () => {
+    if (state.phase !== 'repResult') return;
+    if (state.reps.length >= REP_TOTAL) { finishCourse(); return; }
+    startPlace();
+  };
+
+  actionsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-course-act]');
+    if (!b) return;
+    const act = b.dataset.courseAct;
+    if (act === 'cue') giveCue();
+    else if (act === 'reward') giveReward();
+    else if (act === 'next') nextRep();
+    else if (act === 'finish') finishCourse();
+  });
+
+  const stagePointerDown = (e) => {
+    if (state.phase !== 'place') return;
+    if (!e.target.closest || !e.target.closest('#course-pet')) return;
+    const sr = stageEl.getBoundingClientRect();
+    if (!sr.width) return;
+    const px = (e.clientX - sr.left) / sr.width;
+    const py = (e.clientY - sr.top) / sr.height;
+    drag = { dx: petPos.x - px, dy: petPos.y - py };
+    petEl.classList.add('is-dragging');
+    try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.preventDefault) e.preventDefault();
+  };
+  const stagePointerMove = (e) => {
+    if (!drag) return;
+    const sr = stageEl.getBoundingClientRect();
+    if (!sr.width) return;
+    placePetAt((e.clientX - sr.left) / sr.width + drag.dx, (e.clientY - sr.top) / sr.height + drag.dy);
+  };
+  const stagePointerUp = (e) => {
+    if (!drag) return;
+    drag = null;
+    petEl.classList.remove('is-dragging');
+    try { stageEl.releasePointerCapture(e.pointerId); } catch (err) {}
+    tryPlace();
+  };
+  stageEl.addEventListener('pointerdown', stagePointerDown);
+  stageEl.addEventListener('pointermove', stagePointerMove);
+  stageEl.addEventListener('pointerup', stagePointerUp);
+  stageEl.addEventListener('pointercancel', stagePointerUp);
+
+  host.querySelector('#course-x').addEventListener('click', () => {
+    const reps = state.reps.slice();
+    if (state.phase !== 'done' && reps.length > 0) {
+      const summary = E.finishTrainingSession(pet, trickId, reps);
+      ctx.save();
+      closeCourse();
+      ctx.rerenderSoft();
+      if (summary && summary.ok) {
+        toast(`Kept the practice from ${reps.length} rep${reps.length === 1 ? '' : 's'}.`, { kind: 'care' });
+        if (summary.leveled.length) { sfx('levelup'); confetti(12); }
+      }
+      openTrainSheet(ctx);
+    } else {
+      closeCourse();
+      ctx.rerenderSoft();
+      openTrainSheet(ctx);
+    }
+  });
+
+  const step = (t) => {
+    if (!document.body.contains(host)) return;
+    if (state.phase === 'watch' && t >= state.tellUntil) {
+      const order = ['settling', 'ready', 'restless'];
+      const idx = order.indexOf(state.tell);
+      setTell(order[(idx + 1) % order.length]);
+    } else if (state.phase === 'response') {
+      updateResponse(t);
+    }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+
+  courseCleanup = () => {
+    cancelAnimationFrame(raf);
+    if (document.body.contains(host)) host.remove();
+    document.body.style.overflow = '';
+  };
+
+  showPet('content');
+  placePetAt(0.16, 0.8);
+  startPlace();
 }
 
 /* teach the pet its own name — a recognition round */

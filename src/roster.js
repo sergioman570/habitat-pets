@@ -762,15 +762,86 @@ export const GAMES = {
 
 /* ---------- tricks ---------- */
 export const TRICKS = [
-  { id: 'sit', name: 'Sit', levelMax: 3, blurb: 'The foundation of everything else.' },
-  { id: 'recall', name: 'Come', levelMax: 3, blurb: 'The single most useful trick there is.' },
-  { id: 'paw', name: 'Paw', levelMax: 3, blurb: 'A polite little handshake.' },
-  { id: 'spin', name: 'Spin', levelMax: 3, blurb: 'A full turn, with flare.' },
-  { id: 'rollover', name: 'Roll Over', levelMax: 3, blurb: 'Absolute trust, performed casually.' },
-  { id: 'bow', name: 'Take a Bow', levelMax: 3, blurb: 'Show-ring polish.' },
-  { id: 'fetch-trick', name: 'Fetch the Ball', levelMax: 3, blurb: 'Retrieve, release, repeat.' },
-  { id: 'quiet', name: 'Quiet', levelMax: 3, blurb: 'Stops the singing. Sometimes.' },
+  { id: 'sit', name: 'Sit', cue: 'Sit', levelMax: 3, blurb: 'The foundation of everything else.' },
+  { id: 'recall', name: 'Come', cue: 'Come!', levelMax: 3, blurb: 'The single most useful trick there is.' },
+  { id: 'paw', name: 'Paw', cue: 'Paw', levelMax: 3, blurb: 'A polite little handshake.' },
+  { id: 'spin', name: 'Spin', cue: 'Spin', levelMax: 3, blurb: 'A full turn, with flare.' },
+  { id: 'rollover', name: 'Roll Over', cue: 'Roll over', levelMax: 3, blurb: 'Absolute trust, performed casually.' },
+  { id: 'bow', name: 'Take a Bow', cue: 'Bow', levelMax: 3, blurb: 'Show-ring polish.' },
+  { id: 'fetch-trick', name: 'Fetch the Ball', cue: 'Fetch!', levelMax: 3, blurb: 'Retrieve, release, repeat.' },
+  { id: 'quiet', name: 'Quiet', cue: 'Quiet', levelMax: 3, blurb: 'Stops the singing. Sometimes.' },
 ];
+
+/* ---------- the obedience course: what the pet is telling you ---------- */
+/* The course is read, not rolled: the pet shows you its tells, you place it,
+   cue at the right moment and reward on the hold. */
+export const TRAINING_TELLS = {
+  settling: [
+    'Looking round the room. Not with you yet.',
+    'A slow sniff of the mat. Thinking about something else.',
+    'Ears drifting sideways at a sound only they can hear.',
+    'Shifting their weight, still deciding about this.',
+  ],
+  ready: [
+    'Ears forward. Eyes on you. Still as a stone.',
+    'Weight forward, watching your hand. Ready.',
+    'Everything still and pointed at you. This is the moment.',
+    'Head up, breathing even, waiting for the word.',
+  ],
+  restless: [
+    'Nose down, tail going. About to break.',
+    'A paw lifts, then shifts. Losing the stay.',
+    'Looking at the door instead of you.',
+    'Half up already. The moment is going.',
+  ],
+  winding: [
+    'Gathering. Wait for it.',
+    'Halfway there. Hold still.',
+    'The shape is forming. Watch.',
+  ],
+  hold: [
+    'Held. Now.',
+    'Locked in. This is the moment.',
+    'Steady, watching you. Now.',
+  ],
+  slip: [
+    'Slipping away.',
+    'That was the moment. They are losing it.',
+    'Looking away. The hold has gone.',
+  ],
+  cueRight: [
+    'Right on time. You read them well.',
+    'Cued on the still moment. That is how it is done.',
+  ],
+  cueEarly: [
+    'A moment too soon. They were still settling.',
+    'Too early. They had not arrived yet.',
+  ],
+  cueLate: [
+    'A moment too late. They had already drifted.',
+    'Too late. The stillness had gone.',
+  ],
+  rewardPerfect: [
+    'The reward landed right on the hold.',
+    'Rewarded on the exact moment. That teaches it.',
+  ],
+  rewardGood: [
+    'Good reward. Close to the centre of it.',
+    'Nearly the exact moment. A hair off.',
+  ],
+  rewardEarly: [
+    'The reward came early. The trick was not finished.',
+    'Early. They were still getting there.',
+  ],
+  rewardLate: [
+    'The reward came late. They had already broken the hold.',
+    'Too late. The moment had passed.',
+  ],
+  rewardMissed: [
+    'No reward. They gave up and looked away.',
+    'The hold ran out. Nothing marked the moment.',
+  ],
+};
 
 /* ---------- speech ---------- */
 /* Pet-voiced lines. Personality colours them, stage shapes them. */

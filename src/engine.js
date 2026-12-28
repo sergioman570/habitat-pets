@@ -182,6 +182,7 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     crossings: [{ at: t, direction: 'in', from: 'habitat-store', to: 'habitat-pets', note: 'Adopted from the Habitat pet store.' }],
     ribbons: [],
     tricks: {},
+    training: {},
     unlocks: [],
     accessory: null,
     contest: Object.fromEntries(CONTEST_CLASSES.map((c) => [c.id, { rank: 0, xp: 0, entries: 0, best: 0, wins: 0 }])),
@@ -752,6 +753,155 @@ export function trainPet(pet, trickId) {
     return { ok: true, level: newLevel, trick, rolled: roll, chance };
   }
   return { ok: false, trick, rolled: roll, chance };
+}
+
+/* ------------------------------------------------------------ the training course */
+/* A trick is learned by practice you can see, not by a dice roll. One rep is
+   three moments: place the pet, give the cue when the tells say they are
+   ready, and time the reward on the hold. What you score is what the pet
+   learns, and the practice stays on the record between sessions. */
+
+export const COURSE_REPS = 3;
+
+export function trickNeed(level) {
+  return 100 + Math.max(0, level) * 35;
+}
+
+/* the private practice record for one trick, normalised on read */
+export function trainingRecord(pet, trickId) {
+  if (!pet.training || typeof pet.training !== 'object') pet.training = {};
+  let rec = pet.training[trickId];
+  if (!rec || typeof rec !== 'object') rec = { progress: 0, sessions: 0, best: 0 };
+  rec.progress = Math.max(0, Number(rec.progress) || 0);
+  rec.sessions = Math.max(0, Number(rec.sessions) || 0);
+  rec.best = Math.max(0, Number(rec.best) || 0);
+  pet.training[trickId] = rec;
+  return rec;
+}
+
+/* how far this trick has come toward its next level */
+export function trickProgress(pet, trickId) {
+  const trick = TRICKS.find((t) => t.id === trickId) || null;
+  const level = trickLevel(pet, trickId);
+  const maxed = !!trick && level >= trick.levelMax;
+  const need = trickNeed(level);
+  const rec = trainingRecord(pet, trickId);
+  const progress = maxed ? need : Math.min(rec.progress, need);
+  return {
+    trickId, level, maxed, need,
+    progress: maxed ? need : progress,
+    pct: maxed ? 100 : clamp((progress / need) * 100),
+    sessions: rec.sessions, best: rec.best,
+  };
+}
+
+/* the pet's state shapes the course: a tired or distracted pet gives narrower
+   moments to read, an eager or settled one gives you more room */
+export function courseConditions(pet, trickId) {
+  const n = pet.care.needs;
+  const tm = traitMods(pet);
+  const p = personalityOf(pet).mods || {};
+  const trick = TRICKS.find((t) => t.id === trickId) || null;
+  const level = trickLevel(pet, trickId);
+  const readySlack = clamp(0.8 + (n.energy / 100) * 0.32 + (p.trainGain ? 0.04 : 0), 0.68, 1.3);
+  const holdSlack = clamp(
+    0.74 + (n.happiness / 100) * 0.24 + (n.energy / 100) * 0.08
+    + (pet.personality === 'eager' ? 0.1 : pet.personality === 'proud' ? 0.06 : 0)
+    - (pet.stage === 'newborn' ? 0.12 : 0),
+    0.58, 1.3
+  );
+  const progressMul = clamp(tm.trainGain * (p.trainGain || 1), 0.85, 1.9);
+  return { trick, level, readySlack, holdSlack, progressMul };
+}
+
+/* the three moments of one rep, scored honestly */
+export function trainingCueScore(cueTiming) {
+  if (cueTiming === 'ready') return 40;
+  if (cueTiming === 'early') return 18;
+  return 12;
+}
+
+export function trainingRewardScore(rewardTiming) {
+  if (rewardTiming === 'perfect') return 50;
+  if (rewardTiming === 'good') return 38;
+  if (rewardTiming === 'early') return 20;
+  if (rewardTiming === 'late') return 12;
+  return 0;
+}
+
+export function trainingRepScore({ placement = 1, cueTiming = 'early', rewardTiming = 'missed' } = {}) {
+  const placementPoints = Math.round(clamp(Number(placement) || 0, 0, 1) * 10);
+  const cuePoints = trainingCueScore(cueTiming);
+  const rewardPoints = trainingRewardScore(rewardTiming);
+  const total = placementPoints + cuePoints + rewardPoints;
+  let grade = 'poor';
+  if (total >= 88) grade = 'perfect';
+  else if (total >= 68) grade = 'good';
+  else if (total >= 42) grade = 'mixed';
+  return { placementPoints, cuePoints, rewardPoints, total, grade };
+}
+
+/* turn the reps of a finished session into practice and (when it is earned)
+   the next level of the trick. Returns the full account of the session. */
+export function finishTrainingSession(pet, trickId, rawReps = []) {
+  const trick = TRICKS.find((t) => t.id === trickId);
+  if (!trick) return { ok: false, error: 'No such trick.' };
+  const reps = (Array.isArray(rawReps) ? rawReps : []).slice(0, 6).map((r) => trainingRepScore(r || {}));
+  if (!reps.length) return { ok: false, error: 'No completed reps.' };
+  const scored = reps.reduce((a, r) => a + r.total, 0);
+  const rec = trainingRecord(pet, trickId);
+  const cond = courseConditions(pet, trickId);
+  const before = trickLevel(pet, trickId);
+
+  /* every session costs a little energy and returns a little joy */
+  const n = pet.care.needs;
+  n.energy = clamp(n.energy - 6);
+  const good = reps.filter((r) => r.grade === 'good' || r.grade === 'perfect').length;
+  n.happiness = clamp(n.happiness + 2 + good * 2);
+  addBond(pet, 1.2 + good * 0.6);
+  pet.counters.trains++;
+  pet.care.timesTrained++;
+  const mem = memoryOf(pet);
+  mem.counts.trainings++;
+  markAction(pet, 'train');
+
+  rec.sessions++;
+  rec.best = Math.max(rec.best, ...reps.map((r) => r.total), 0);
+
+  let level = before;
+  let gained = 0;
+  const leveled = [];
+  if (level < trick.levelMax) {
+    gained = Math.max(0, Math.round(scored * 0.35 * cond.progressMul));
+    rec.progress += gained;
+    while (level < trick.levelMax && rec.progress >= trickNeed(level)) {
+      rec.progress -= trickNeed(level);
+      level++;
+      leveled.push(level);
+    }
+    if (level >= trick.levelMax) rec.progress = 0;
+    if (level !== before) {
+      pet.tricks = pet.tricks || {};
+      pet.tricks[trickId] = level;
+      if (before === 0) pet.counters.tricksLearned++;
+      if (level >= 2 && before < 2) pet.counters.trickLevel2 = (pet.counters.trickLevel2 || 0) + 1;
+      bump(mem.tricks, trickId, level - before);
+      if (!mem.firsts.firstTrick) mem.firsts.firstTrick = petNow(pet);
+      for (const lv of leveled) {
+        pushJournal(pet, 'train', `${pet.name} learned ${trick.name}${lv > 1 ? ` (level ${lv})` : ''}.`);
+      }
+    }
+  } else {
+    rec.progress = 0;
+  }
+
+  return {
+    ok: true, trick, reps, scored, gained,
+    levelBefore: before, levelAfter: level, leveled,
+    maxed: level >= trick.levelMax,
+    progress: rec.progress, need: trickNeed(level),
+    sessions: rec.sessions, best: rec.best,
+  };
 }
 
 /* teach the pet its own name: a quick recognition round */
@@ -1493,6 +1643,18 @@ export function importPet(raw) {
   merged.journal = Array.isArray(obj.journal) ? obj.journal.slice(0, 220) : base.journal;
   merged.crossings = Array.isArray(obj.crossings) ? obj.crossings.slice(0, 60) : base.crossings;
   merged.tricks = obj.tricks && typeof obj.tricks === 'object' ? obj.tricks : {};
+  merged.training = {};
+  if (obj.training && typeof obj.training === 'object' && !Array.isArray(obj.training)) {
+    for (const [k, v] of Object.entries(obj.training)) {
+      if (!v || typeof v !== 'object') continue;
+      if (!TRICKS.some((t) => t.id === k)) continue;
+      merged.training[k] = {
+        progress: Math.max(0, Number(v.progress) || 0),
+        sessions: Math.max(0, Number(v.sessions) || 0),
+        best: Math.max(0, Number(v.best) || 0),
+      };
+    }
+  }
   merged.unlocks = Array.isArray(obj.unlocks) ? obj.unlocks : [];
   merged.walkLog = Array.isArray(obj.walkLog) ? obj.walkLog.slice(0, 30) : [];
   merged.memory = deepMerge(base.memory, obj.memory || {});

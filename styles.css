@@ -1287,6 +1287,170 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 }
 .night-card__ic svg { width: 19px; height: 19px; }
 
+/* ---------- the obedience course ---------- */
+.trickprog { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+.trickprog__track {
+  flex: 0 1 110px; height: 5px;
+  border-radius: 99px;
+  background: rgba(58, 50, 40, 0.1);
+  overflow: hidden;
+}
+.trickprog__fill { height: 100%; border-radius: 99px; background: var(--sage); }
+.trickprog span { font-size: 10.5px; color: var(--ink-faint); font-weight: 600; }
+
+.course-host {
+  position: fixed;
+  inset: 0;
+  z-index: 360;
+  background: var(--cream);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.course-top { display: flex; align-items: center; gap: 10px; padding: 2px 14px 8px; }
+.course-title { font-family: var(--font-display); font-size: 20px; line-height: 1.15; }
+.course-sub { font-size: 12px; color: var(--ink-faint); margin-top: 2px; line-height: 1.4; }
+.course-stage {
+  position: relative;
+  margin: 0 12px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  aspect-ratio: 400 / 240;
+  box-shadow: var(--shadow-md);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--cream-deep);
+}
+.course-stage > svg { display: block; width: 100%; height: 100%; }
+.course-mat {
+  position: absolute;
+  left: 50%; top: 74%;
+  width: 46%; height: 18%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, rgba(232, 176, 75, 0.5), rgba(201, 107, 74, 0.28));
+  border: 2px dashed rgba(255, 250, 241, 0.85);
+  box-shadow: inset 0 0 0 6px rgba(255, 250, 241, 0.14);
+  pointer-events: none;
+}
+.course-pet {
+  position: absolute;
+  left: 16%; top: 80%;
+  width: 34%;
+  transform: translate(-50%, -92%);
+  cursor: grab;
+  touch-action: none;
+  filter: drop-shadow(0 5px 8px rgba(40, 33, 25, 0.25));
+  z-index: 2;
+}
+.course-pet svg { width: 100%; height: auto; display: block; pointer-events: none; }
+.course-pet.is-dragging { cursor: grabbing; filter: drop-shadow(0 10px 12px rgba(40, 33, 25, 0.32)); }
+.course-tell {
+  position: absolute;
+  left: 50%; top: 6%;
+  transform: translateX(-50%);
+  max-width: 82%;
+  padding: 8px 13px;
+  border-radius: 14px;
+  border-bottom-left-radius: 4px;
+  background: var(--paper);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+  z-index: 4;
+}
+.course-tell:empty { display: none; }
+.course-panel { padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px; }
+.course-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-faint);
+}
+.cstep { padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); }
+.cstep.is-on { color: var(--clay-deep); border-color: var(--clay); background: rgba(201, 107, 74, 0.08); }
+.cstep.is-done { color: var(--sage-deep); border-color: rgba(125, 154, 107, 0.45); background: rgba(125, 154, 107, 0.08); }
+.cstep__sep { color: var(--ink-faint); opacity: 0.6; }
+.course-guide { font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+.course-result { padding: 10px 12px; border-radius: var(--r-md); background: var(--paper); border: 1px solid var(--line); }
+.course-result.is-perfect { border-color: rgba(125, 154, 107, 0.55); }
+.course-result.is-good { border-color: rgba(127, 169, 196, 0.5); }
+.course-result.is-mixed { border-color: rgba(232, 176, 75, 0.5); }
+.course-result.is-poor { border-color: rgba(201, 107, 74, 0.45); }
+.course-breakdown { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: var(--ink-faint); font-weight: 600; }
+.course-bar__track {
+  position: relative;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--cream-deep);
+  box-shadow: inset 0 1px 2px rgba(58, 50, 40, 0.12);
+}
+.course-bar__sweet {
+  position: absolute;
+  top: 0; bottom: 0;
+  border-radius: 99px;
+  background: rgba(125, 154, 107, 0.38);
+  border: 1px solid rgba(125, 154, 107, 0.65);
+}
+.course-bar__knob {
+  position: absolute;
+  top: 50%;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--clay);
+  border: 2px solid var(--paper);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px rgba(40, 33, 25, 0.28);
+}
+.course-reps { display: flex; gap: 6px; justify-content: center; }
+.crep { width: 10px; height: 10px; border-radius: 50%; background: rgba(58, 50, 40, 0.14); display: inline-block; }
+.crep.is-perfect { background: var(--sage); }
+.crep.is-good { background: var(--sky); }
+.crep.is-mixed { background: var(--sun); }
+.crep.is-poor { background: var(--clay); }
+
+.course-pet[data-tell="settling"] svg { animation: ctell-settling 2.4s ease-in-out infinite; }
+@keyframes ctell-settling {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  30% { transform: rotate(-2.2deg) translateX(-2px); }
+  65% { transform: rotate(1.6deg) translateX(2px); }
+}
+.course-pet[data-tell="ready"] svg { animation: ctell-ready 1.7s ease-in-out infinite; filter: drop-shadow(0 0 7px rgba(232, 176, 75, 0.65)); }
+@keyframes ctell-ready {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2.4px) scale(1.015); }
+}
+.course-pet[data-tell="restless"] svg { animation: ctell-restless 0.7s ease-in-out infinite; }
+@keyframes ctell-restless {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-3px) rotate(-2deg); }
+  75% { transform: translateX(3px) rotate(2deg); }
+}
+.course-pet[data-tell="windup"] svg { animation: ctell-windup 1.1s ease-in-out infinite; }
+@keyframes ctell-windup {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(3px) scale(0.985, 0.97); }
+}
+.course-pet[data-tell="hold"] svg { animation: ctell-hold 0.9s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(125, 154, 107, 0.7)); }
+@keyframes ctell-hold {
+  0%, 100% { transform: translateY(-1px) scale(1.01); }
+  50% { transform: translateY(-3px) scale(1.025); }
+}
+.course-pet[data-tell="slip"] svg { animation: ctell-slip 1s ease-in-out infinite; }
+@keyframes ctell-slip {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  50% { transform: rotate(3.4deg) translateX(4px); }
+}
+.course-pet[data-tell="done"] svg, .course-pet[data-tell="none"] svg { animation: none; }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }

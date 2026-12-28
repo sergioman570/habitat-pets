@@ -24,7 +24,7 @@ async function main() {
 
   const {
     BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
-    UNLOCKS, ADVENTURE_SPOTS, TRICKS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
+    UNLOCKS, ADVENTURE_SPOTS, TRICKS, TRAINING_TELLS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
   } = roster;
 
   /* 1. every breed trait exists */
@@ -186,7 +186,14 @@ async function main() {
   /* 13. tricks referenced by default pet state exist */
   const trickIds = new Set(TRICKS.map((t) => t.id));
   for (const t of ['sit', 'recall']) if (!trickIds.has(t)) fail(`default trick ${t} missing`);
-  ok('tricks resolve');
+  for (const t of TRICKS) {
+    if (!t.cue || typeof t.cue !== 'string') fail(`trick ${t.id}: no cue word for the course`);
+  }
+  for (const [k, list] of Object.entries(TRAINING_TELLS || {})) {
+    if (!Array.isArray(list) || !list.length) fail(`training tells ${k}: empty`);
+    else for (const line of list) if (typeof line !== 'string' || line.length < 4) fail(`training tells ${k}: bad line`);
+  }
+  ok('tricks resolve and every one has a cue');
 
   /* 14. games registered in GAMES are all mounted */
   const miniSrc = read('minigames.js');
@@ -345,7 +352,9 @@ async function main() {
     'importPet', 'seedDemoPet', 'claimUnlocks', 'seasonQuests', 'bookState', 'storeRoster',
     'careLie', 'careGetUp', 'careWalk', 'isCozy',
     'dayPartOfMinute', 'dayPart', 'dayPartLabel', 'isDisturbed', 'isQuietNight',
-    'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown'];
+    'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown',
+    'trickNeed', 'trainingRecord', 'trickProgress', 'courseConditions',
+    'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -874,6 +883,104 @@ async function main() {
     fail('contest judging checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('contests: judged criteria, judge lines, explained placings, consistency promotion');
+
+  /* 24. the training course: place, cue and reward are scored from what the
+     player does; practice is kept and enough of it teaches the trick */
+  try {
+    if (engine.COURSE_REPS !== 3) fail('the course should be three reps');
+
+    const perfect = engine.trainingRepScore({ placement: 1, cueTiming: 'ready', rewardTiming: 'perfect' });
+    if (perfect.total !== 100) fail(`a perfect rep should score 100, got ${perfect.total}`);
+    if (perfect.grade !== 'perfect') fail('a 100 rep should be graded perfect');
+
+    const early = engine.trainingRepScore({ placement: 1, cueTiming: 'early', rewardTiming: 'early' });
+    const late = engine.trainingRepScore({ placement: 1, cueTiming: 'late', rewardTiming: 'late' });
+    const missed = engine.trainingRepScore({ placement: 1, cueTiming: 'ready', rewardTiming: 'missed' });
+    if (!(perfect.total > early.total)) fail('a well-read cue and reward should beat a mistimed one');
+    if (!(early.total > missed.total)) fail('a mistimed reward should still beat no reward at all');
+    if (!(early.total > late.total)) fail('a cue given too early should score better than one given too late');
+
+    /* placing the pet is part of the rep */
+    const sloppy = engine.trainingRepScore({ placement: 0.2, cueTiming: 'ready', rewardTiming: 'perfect' });
+    if (!(perfect.total > sloppy.total)) fail('a sloppy placement should cost something');
+
+    /* conditions follow the pet: a tired pet gives less room to read */
+    const rosterT = engine.storeRoster('2026-06-06');
+    const mkPet = () => {
+      const pet = engine.candidateToPet(rosterT[0], { name: 'Student', owner: { id: 'o1', name: 'Sam' } });
+      engine.tick(pet);
+      pet.care.needs = { hunger: 70, thirst: 70, cleanliness: 70, energy: 85, happiness: 75, bond: 30 };
+      return pet;
+    };
+    const rested = mkPet();
+    const tired = mkPet();
+    tired.care.needs.energy = 15;
+    const cRested = engine.courseConditions(rested, 'sit');
+    const cTired = engine.courseConditions(tired, 'sit');
+    if (!(cRested.readySlack > cTired.readySlack)) fail('a rested pet should give a longer ready moment than a tired one');
+    if (!(cRested.holdSlack > cTired.holdSlack)) fail('a rested pet should give a wider hold window');
+    if (!(cRested.progressMul > 0)) fail('course conditions should have a positive practice multiplier');
+
+    /* three clean reps teach a brand new trick, and the record says so */
+    const student = mkPet();
+    const before = engine.trickProgress(student, 'sit');
+    if (before.level !== 0 || before.progress !== 0) fail('a new pet should not know sit yet');
+    const reps = [
+      { placement: 1, cueTiming: 'ready', rewardTiming: 'perfect' },
+      { placement: 1, cueTiming: 'ready', rewardTiming: 'good' },
+      { placement: 0.9, cueTiming: 'ready', rewardTiming: 'perfect' },
+    ];
+    const sessionsBefore = engine.memoryOf(student).counts.trainings;
+    const trainBefore = student.counters.trains;
+    const summary = engine.finishTrainingSession(student, 'sit', reps);
+    if (!summary || !summary.ok) fail('finishTrainingSession failed');
+    if (!summary.reps || summary.reps.length !== 3) fail('the session should score all three reps');
+    if (!(summary.gained > 0)) fail('a good session should earn practice');
+    if (summary.levelAfter !== 1 || engine.trickLevel(student, 'sit') !== 1) fail('three clean reps should teach sit to level 1');
+    if (student.counters.tricksLearned !== 1) fail('teaching a new trick should count it');
+    if (student.counters.trains !== trainBefore + 1) fail('a session should count as training');
+    if (engine.memoryOf(student).counts.trainings !== sessionsBefore + 1) fail('a session should be remembered');
+    if (!summary.leveled.includes(1)) fail('the summary should report the level up');
+    if (!student.journal.some((j) => j.kind === 'train' && j.text.includes('learned'))) fail('learning a trick should be in the journal');
+    if (!(summary.need > 0) || summary.maxed) fail('a level 1 trick should still have room to grow');
+
+    /* a poor session still teaches a little and the practice is kept */
+    const poor = mkPet();
+    const pSummary = engine.finishTrainingSession(poor, 'paw', [
+      { placement: 0.3, cueTiming: 'early', rewardTiming: 'early' },
+      { placement: 0.4, cueTiming: 'late', rewardTiming: 'missed' },
+      { placement: 0.5, cueTiming: 'early', rewardTiming: 'late' },
+    ]);
+    if (!(pSummary.gained > 0)) fail('even a poor session should leave some practice');
+    if (pSummary.levelAfter !== 0) fail('a poor session should not teach the trick outright');
+    const pProg = engine.trickProgress(poor, 'paw');
+    if (!(pProg.progress > 0)) fail('practice from a poor session should be kept');
+
+    /* one lucky rep is not enough to teach a trick outright */
+    const one = mkPet();
+    const oneSummary = engine.finishTrainingSession(one, 'spin', [{ placement: 1, cueTiming: 'ready', rewardTiming: 'perfect' }]);
+    if (oneSummary.levelAfter !== 0) fail('one rep should not teach a trick outright');
+
+    /* practice and level survive an export/import round trip */
+    const json = engine.exportString(student);
+    const back = engine.importPet(json);
+    if (!back.ok) fail('student record failed to import');
+    else {
+      if (engine.trickLevel(back.pet, 'sit') !== 1) fail('trick level lost on export/import');
+      if (!back.pet.training || !back.pet.training.sit) fail('training practice lost on export/import');
+      if (back.pet.training.sit.sessions !== student.training.sit.sessions) fail('session count lost on export/import');
+    }
+
+    /* maxed tricks have nowhere further to go */
+    const master = mkPet();
+    master.tricks = { sit: 3 };
+    const mSummary = engine.finishTrainingSession(master, 'sit', [{ placement: 1, cueTiming: 'ready', rewardTiming: 'perfect' }]);
+    if (!mSummary.maxed) fail('a level 3 trick should read as maxed');
+    if (engine.trickLevel(master, 'sit') !== 3) fail('a maxed trick should stay at level 3');
+  } catch (e) {
+    fail('training course checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('training course: place, cue and reward are scored, practice teaches the trick');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
