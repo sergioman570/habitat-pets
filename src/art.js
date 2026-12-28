@@ -361,13 +361,16 @@ function headGroup(breed, coat, opts = {}) {
   const muzzleFill = isMonkey ? mix(coat.belly, '#e8c4a4', 0.35) : lighten(coat.belly, 0.12);
 
   /* Pale coats would vanish on a pale background, so every skull gets a
-     definite silhouette line whose weight scales with how light the coat is. */
+     definite silhouette line. Dark coats get a light rim instead, so they
+     still read against a dark room. */
   const lum = (() => {
     const [r, g, b] = hexToRgb(coat.base);
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   })();
-  const outline = lum > 0.72 ? darken(coat.base, 0.46) : darken(coat.base, 0.24);
-  const outlineW = lum > 0.72 ? 2.1 : 1.4;
+  const outline = lum < 0.34 ? lighten(coat.base, 0.4)
+    : lum > 0.72 ? darken(coat.base, 0.46)
+      : darken(coat.base, 0.24);
+  const outlineW = lum < 0.34 ? 1.8 : lum > 0.72 ? 2.1 : 1.4;
 
   const headGrad = `${SID}hg`;
   const eyeGrad = `${SID}eg`;
@@ -385,7 +388,7 @@ function headGroup(breed, coat, opts = {}) {
   <ellipse cx="0" cy="0" rx="40" ry="38.5" fill="url(#${headGrad})" stroke="${outline}" stroke-width="${outlineW}"/>
   ${headMarkings(marks, coat, headClip)}
   <!-- soft top light -->
-  <ellipse cx="-11" cy="-20" rx="20" ry="12" fill="#ffffff" opacity="0.13"/>
+  <ellipse cx="-11" cy="-20" rx="20" ry="12" fill="#ffffff" opacity="0.08"/>
   <!-- ears that sit in front of the skull -->
   ${build.ear === 'floppy' || build.ear === 'round' ? earsFor(build, coat, { front: true, scale: opts.earScale || 1 }) : ''}
   <!-- muzzle -->
@@ -427,36 +430,37 @@ function whiskers(mx, my, colour) {
 function tailFor(build, coat) {
   const t = build.tail;
   const col = coat.mark ? darken(coat.mark, 0.08) : darken(coat.base, 0.12);
-  const light = lighten(col, 0.16);
+  const light = lighten(col, 0.2);
+  const base = 'M 132 142';
   switch (t) {
     case 'fluff':
-      return `<g class="tail-wag" style="transform-origin:26px 128px">
-        <path d="M 26 132 C 52 132 60 112 56 92 C 54 80 46 76 41 82 C 35 89 40 98 46 99"
-          stroke="${col}" stroke-width="19" stroke-linecap="round" fill="none"/>
-        <path d="M 26 132 C 52 132 60 112 56 92 C 54 80 46 76 41 82"
-          stroke="${light}" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.55"/></g>`;
+      return `<g class="tail-wag" style="transform-origin:132px 140px">
+        <path d="${base} C 160 142 170 122 166 100 C 164 88 156 84 151 90 C 145 97 150 106 156 107"
+          stroke="${col}" stroke-width="18" stroke-linecap="round" fill="none"/>
+        <path d="${base} C 160 142 170 122 166 100 C 164 88 156 84 151 90"
+          stroke="${light}" stroke-width="7" stroke-linecap="round" fill="none" opacity="0.5"/></g>`;
     case 'feather':
-      return `<g class="tail-wag" style="transform-origin:26px 130px">
-        <path d="M 26 134 C 50 130 56 108 50 86" stroke="${col}" stroke-width="14" stroke-linecap="round" fill="none"/>
-        <path d="M 42 96 q 14 -4 16 10 q -12 8 -18 -2 Z" fill="${light}" opacity="0.6"/></g>`;
+      return `<g class="tail-wag" style="transform-origin:132px 140px">
+        <path d="${base} C 158 138 166 116 160 94" stroke="${col}" stroke-width="14" stroke-linecap="round" fill="none"/>
+        <path d="M 152 104 q 14 -4 16 10 q -12 8 -18 -2 Z" fill="${light}" opacity="0.55"/></g>`;
     case 'ring':
-      return `<g class="tail-wag" style="transform-origin:26px 130px">
-        <path d="M 26 134 C 58 138 70 112 62 90 C 56 74 38 74 36 88 C 34 100 48 104 54 96"
+      return `<g class="tail-wag" style="transform-origin:132px 140px">
+        <path d="${base} C 164 146 176 120 168 98 C 162 82 144 82 142 96 C 140 108 154 112 160 104"
           stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
-        <path d="M 26 134 C 58 138 70 112 62 90"
-          stroke="${light}" stroke-width="3.4" stroke-linecap="round" fill="none" opacity="0.4"/></g>`;
+        <path d="${base} C 164 146 176 120 168 98"
+          stroke="${light}" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.4"/></g>`;
     case 'whip':
-      return `<g class="tail-wag" style="transform-origin:26px 132px">
-        <path d="M 26 136 C 48 134 54 118 52 102" stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
-        <circle cx="52" cy="101" r="4.6" fill="${col}"/></g>`;
+      return `<g class="tail-wag" style="transform-origin:132px 142px">
+        <path d="${base} C 154 142 160 126 158 110" stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <circle cx="158" cy="109" r="4.6" fill="${col}"/></g>`;
     case 'curl':
-      return `<g class="tail-wag" style="transform-origin:26px 132px">
-        <path d="M 26 134 C 44 134 48 118 44 106 C 38 96 32 98 30 108 C 28 118 40 122 44 112"
+      return `<g class="tail-wag" style="transform-origin:132px 142px">
+        <path d="${base} C 150 142 154 126 150 114 C 144 104 138 106 136 116 C 134 126 146 130 150 120"
           stroke="${col}" stroke-width="10" stroke-linecap="round" fill="none"/></g>`;
     default: // wag
-      return `<g class="tail-wag" style="transform-origin:26px 132px">
-        <path d="M 26 134 C 52 134 58 112 50 92" stroke="${col}" stroke-width="12" stroke-linecap="round" fill="none"/>
-        <path d="M 26 134 C 52 134 58 112 50 92" stroke="${light}" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.45"/></g>`;
+      return `<g class="tail-wag" style="transform-origin:132px 140px">
+        <path d="${base} C 158 142 164 120 156 100" stroke="${col}" stroke-width="12" stroke-linecap="round" fill="none"/>
+        <path d="${base} C 158 142 164 120 156 100" stroke="${light}" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.4"/></g>`;
   }
 }
 
@@ -502,8 +506,7 @@ export function petSVG(breed, opts = {}) {
 
   const scruffTufts = scruffy > 0.32 ? `
     <path d="M ${cx - halfW + 2} ${top + 30} l -7 -4 l 3 7 l -6 2" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
-    <path d="M ${cx + halfW - 2} ${top + 34} l 7 -4 l -3 7 l 6 2" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
-    <path d="M ${cx + 8} ${top - 2} l 3 -6 M ${cx - 6} ${top - 1} l -2 -6" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>` : '';
+    <path d="M ${cx + halfW - 2} ${top + 34} l 7 -4 l -3 7 l 6 2" stroke="${dark}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>` : '';
 
   const dirtSpots = dirt > 0.14 ? `
     <ellipse cx="${cx - 12}" cy="${top + 38}" rx="${13 * dirt + 5}" ry="${7 * dirt + 3}" fill="#8a6a45" opacity="${0.16 + dirt * 0.26}"/>
@@ -512,6 +515,10 @@ export function petSVG(breed, opts = {}) {
   const bodyGrad = `${SID}bg`;
   const bellyGrad = `${SID}bl`;
   const shadowGrad = `${SID}sh`;
+  const bodyOutline = (() => {
+    const l = (0.299 * hexToRgb(coat.base)[0] + 0.587 * hexToRgb(coat.base)[1] + 0.114 * hexToRgb(coat.base)[2]) / 255;
+    return l < 0.34 ? lighten(coat.base, 0.4) : l > 0.72 ? darken(coat.base, 0.42) : darken(coat.base, 0.2);
+  })();
 
   return `<svg class="pet-svg" viewBox="0 0 200 200" role="img" aria-label="${escAttr(opts.label || breed.name || 'A pet')}" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -529,10 +536,10 @@ export function petSVG(breed, opts = {}) {
     <g class="pet-body">
       <g class="breathe">
         <!-- rear haunch -->
-        <ellipse cx="${cx + halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}"/>
-        <ellipse cx="${cx - halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}"/>
+        <ellipse cx="${cx + halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}" stroke="${bodyOutline}" stroke-width="1"/>
+        <ellipse cx="${cx - halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}" stroke="${bodyOutline}" stroke-width="1"/>
         <!-- body -->
-        <path d="${bodyPath}" fill="url(#${bodyGrad})" stroke="${darken(coat.base, 0.14)}" stroke-width="1.2"/>
+        <path d="${bodyPath}" fill="url(#${bodyGrad})" stroke="${bodyOutline}" stroke-width="1.4"/>
         ${bodyMarkings(marks, coat, bodyClip, geo)}
         <!-- chest -->
         <ellipse cx="${cx}" cy="${top + 30}" rx="19" ry="23" fill="url(#${bellyGrad})" opacity="0.95"/>

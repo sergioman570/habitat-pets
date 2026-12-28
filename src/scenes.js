@@ -7,7 +7,7 @@ const PHASE = {
   dawn: { label: 'Dawn', sky: ['#f6d3b4', '#fbe9d2'], sun: '#f3b06a', sunY: 0.62, light: 0.55, stars: 0, floorTint: 0.1, shaft: 0.16 },
   day: { label: 'Day', sky: null, sun: '#f7d98a', sunY: 0.24, light: 1, stars: 0, floorTint: 0, shaft: 0.2 },
   dusk: { label: 'Dusk', sky: ['#e8b7a0', '#e0c9b4'], sun: '#e08f5c', sunY: 0.58, light: 0.72, stars: 0.15, floorTint: 0.22, shaft: 0.1 },
-  night: { label: 'Night', sky: ['#2c3c55', '#4a5a72'], sun: '#dfe7f2', sunY: 0.22, light: 0.34, stars: 1, floorTint: 0.42, shaft: 0.04 },
+  night: { label: 'Night', sky: ['#2c3c55', '#4a5a72'], sun: '#dfe7f2', sunY: 0.22, light: 0.34, stars: 1, floorTint: 0.24, shaft: 0.04 },
 };
 
 export function clockPhase(date = new Date(), demoMinuteOfDay) {
@@ -87,7 +87,11 @@ function homeScene(pal, phase) {
     </linearGradient>
     <radialGradient id="nightVig" cx="50%" cy="40%" r="72%">
       <stop offset="0%" stop-color="#1d2434" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.5).toFixed(2)}"/>
+      <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.2).toFixed(2)}"/>
+    </radialGradient>
+    <radialGradient id="lampG" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd489" stop-opacity="${phase === 'night' ? 0.55 : phase === 'dusk' ? 0.32 : 0.16}"/>
+      <stop offset="100%" stop-color="#ffd489" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#wallG)"/>
@@ -167,6 +171,13 @@ function homeScene(pal, phase) {
   <!-- cushion -->
   <ellipse cx="96" cy="224" rx="30" ry="15" fill="${pal.detail}" opacity="0.32"/>
   <ellipse cx="96" cy="221" rx="30" ry="14" fill="${lightenHex(pal.detail, 0.45)}" opacity="0.55"/>
+  <!-- floor lamp, glowing in the evening -->
+  <g>
+    <circle cx="352" cy="150" r="58" fill="url(#lampG)"/>
+    <path d="M352 160v56" stroke="#8a6a45" stroke-width="4"/>
+    <ellipse cx="352" cy="218" rx="17" ry="5" fill="#8a6a45"/>
+    <path d="M336 160h32l-5 -22h-22 Z" fill="${phase === 'night' || phase === 'dusk' ? '#ffe6a8' : '#f0e0bc'}" opacity="0.95"/>
+  </g>
   <rect width="${W}" height="${H}" fill="url(#warmG)"/>
   <rect width="${W}" height="${H}" fill="url(#nightVig)"/>
   `;

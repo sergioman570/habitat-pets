@@ -865,7 +865,7 @@ function candidateCard(c) {
   const breed = breedById(c.breedId);
   const p = PERSONALITIES[c.personality];
   return `<button class="petcard" data-cand="${esc(c.candidateId)}">
-    <div class="petcard__av" style="background:${mix(breed.coat.base, '#ffffff', 0.72)}">${petHeadSVG(breed, { stageId: 'young' })}</div>
+    <div class="petcard__av" style="background:${mix(breed.coat.base, '#f7ecd8', 0.86)}">${petHeadSVG(breed, { stageId: 'young' })}</div>
     <div class="grow">
       <div class="petcard__name">${esc(breed.name)}</div>
       <div class="petcard__meta">${esc(KINDS[c.kind].label)} \u00b7 ${esc(p.label)}${c.traits[0] ? ` \u00b7 ${esc(TRAITS[c.traits[0]].label)}` : ''}</div>
@@ -883,9 +883,9 @@ function openAdoptSheet(cand, ctx) {
     title: `Meet a ${breed.name}`,
     sub: `${esc(breed.blurb)}`,
     body: `
-      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#ffffff', 0.78)};margin-bottom:14px">
+      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:14px">
         <div style="position:absolute;inset:0;display:grid;place-items:center">
-          <div style="width:74%">${petSVG(breed, { stageId: stage, mood: 'happy', label: breed.name })}</div>
+          <div style="width:86%">${petSVG(breed, { stageId: stage, mood: 'happy', label: breed.name })}</div>
         </div>
       </div>
       <dl class="kv" style="margin-bottom:14px">
@@ -1585,7 +1585,7 @@ export function bookScreen(ctx) {
         <div class="bookgrid">
           ${list.map((b) => `<button class="bookslot ${b.seen ? '' : 'is-unmet'}" data-breed="${b.breed.id}">
             ${b.adopted ? '<span class="bookslot__mark">yours</span>' : b.seen ? '<span class="bookslot__mark bookslot__mark--met">met</span>' : ''}
-            <div class="bookslot__av" style="background:${b.seen ? mix(b.breed.coat.base, '#ffffff', 0.74) : 'var(--cream-deep)'}">${petHeadSVG(b.breed, { stageId: 'adult' })}</div>
+            <div class="bookslot__av" style="background:${b.seen ? mix(b.breed.coat.base, '#f7ecd8', 0.86) : 'transparent'}">${petHeadSVG(b.breed, { stageId: 'adult' })}</div>
             <div class="bookslot__n">${b.seen ? esc(b.breed.name) : '???'}</div>
           </button>`).join('')}
         </div>`).join('')}
@@ -1598,8 +1598,8 @@ export function bookScreen(ctx) {
           title: entry.seen ? breed.name : 'Not met yet',
           sub: entry.seen ? KINDS[breed.kind].label : 'Visit the pet store to meet this one.',
           body: entry.seen ? `
-            <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#ffffff', 0.8)};margin-bottom:12px">
-              <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:70%">${petSVG(breed, { stageId: 'adult', mood: 'happy' })}</div></div>
+            <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:12px">
+              <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:84%">${petSVG(breed, { stageId: 'adult', mood: 'happy' })}</div></div>
             </div>
             <div class="tiny" style="line-height:1.55">${esc(breed.blurb)}</div>
             <dl class="kv" style="margin-top:12px">
@@ -2040,8 +2040,8 @@ export function petProfileScreen(ctx) {
     title: pet.name,
     sub: `${KINDS[pet.kind].label} \u00b7 ${breed.name} \u00b7 ${STAGES[pet.stage].label}`,
     html: `
-      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#ffffff', 0.76)};margin-bottom:14px">
-        <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:74%">${petSVG(breed, { stageId: pet.stage, mood: 'happy', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null })}</div></div>
+      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:14px">
+        <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:86%">${petSVG(breed, { stageId: pet.stage, mood: 'happy', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null })}</div></div>
         ${pet.flags?.seeded ? `<div style="position:absolute;top:12px;right:12px">${chip('Seed pet', 'sun')}</div>` : ''}
       </div>
 

@@ -658,7 +658,7 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   gap: 8px;
   pointer-events: none;
   padding: 26px 14px 12px;
-  background: linear-gradient(180deg, rgba(30,24,18,0) 0%, rgba(30,24,18,0.42) 58%, rgba(30,24,18,0.6) 100%);
+  background: linear-gradient(180deg, rgba(30,24,18,0) 0%, rgba(30,24,18,0.26) 58%, rgba(30,24,18,0.44) 100%);
   border-radius: 0 0 var(--r-lg) var(--r-lg);
 }
 .pet-hero__name span {
@@ -893,8 +893,9 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 .bookslot__av { width: 100%; height: 52px; display: grid; place-items: center; }
 .bookslot__av svg { width: 66px; height: 66px; margin-top: -6px; }
 .bookslot__n { font-size: 10.5px; font-weight: 650; line-height: 1.2; color: var(--ink-soft); }
-.bookslot.is-unmet { opacity: 0.62; }
-.bookslot.is-unmet .bookslot__av svg { filter: grayscale(1) contrast(0.6) brightness(1.25); opacity: 0.5; }
+.bookslot.is-unmet { background: rgba(58, 50, 40, 0.05); border-color: rgba(58, 50, 40, 0.08); }
+.bookslot.is-unmet .bookslot__av svg { filter: grayscale(1) brightness(0.45); opacity: 0.22; }
+.bookslot.is-unmet .bookslot__n { color: var(--ink-faint); }
 .bookslot__mark {
   position: absolute; top: 4px; right: 5px;
   font-size: 9px; font-weight: 800; letter-spacing: 0.04em;
