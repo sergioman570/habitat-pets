@@ -785,8 +785,9 @@ async function main() {
     // with the usual part being morning, watching should be weighted up at that part
     const savedVisits = { ...p.memory.visits };
     p.memory.visits = { morning: 9, afternoon: 0, evening: 0, night: 0 };
-    const morningEnv = { ...env, part: 'morning' };
-    const otherEnv = { ...env, part: 'afternoon' };
+    // pin the environment so the check does not depend on the wall clock
+    const morningEnv = { ...env, part: 'morning', asleep: false, phase: 'day', mood: 'content' };
+    const otherEnv = { ...env, part: 'afternoon', asleep: false, phase: 'day', mood: 'content' };
     const wMorning = behaviour.behaviourWeights(p, morningEnv);
     const wAfternoon = behaviour.behaviourWeights(p, otherEnv);
     if (!(wMorning.watch > wAfternoon.watch)) {
