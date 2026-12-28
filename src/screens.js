@@ -13,7 +13,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, CONTEST_CRITERIA,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, pick,
 } from './roster.js';
 import * as E from './engine.js';
 import * as B from './behaviour.js';
@@ -250,34 +250,21 @@ function dayRhythmCard(pet, state) {
 
 function adventureSummary(pet) {
   if (!pet.adventure) return '';
-  const ready = E.adventureReady(pet);
-  const pctDone = E.adventureProgress(pet);
+  const moment = E.adventureMoment(pet);
+  if (!moment) return '';
   const spot = ADVENTURE_SPOTS.find((s) => s.id === pet.adventure.spotId);
-  if (ready) {
-    return `<div class="card pad" style="margin-top:12px;border-color:rgba(125,154,107,0.5);background:rgba(125,154,107,0.08)" id="adv-banner">
-      <div class="row row--between">
-        <div class="row" style="gap:10px">
-          <div style="width:36px;height:36px;border-radius:50%;background:var(--sage);color:#fff;display:grid;place-items:center">${icon('map')}</div>
-          <div>
-            <div style="font-weight:700;font-size:14px">${esc(pet.name)} is back from ${esc(spot ? spot.name : 'the walk')}</div>
-            <div class="tiny faint">Bring them in to hear the story.</div>
-          </div>
-        </div>
-      </div>
-      <button class="btn btn--sage btn--block" style="margin-top:10px" data-act="collect">Welcome home</button>
-    </div>`;
-  }
-  return `<div class="card pad" style="margin-top:12px" id="adv-banner">
+  return `<div class="card pad advnote-card" style="margin-top:12px" id="adv-banner">
     <div class="row row--between">
       <div class="row" style="gap:10px">
-        <div style="width:36px;height:36px;border-radius:50%;background:var(--cream-deep);display:grid;place-items:center;color:var(--sky)">${icon('map')}</div>
+        <div style="width:36px;height:36px;border-radius:50%;background:var(--cream-deep);display:grid;place-items:center;color:var(--sky);flex:none">${icon('map')}</div>
         <div>
-          <div style="font-weight:700;font-size:14px">Out at ${esc(spot ? spot.name : 'the meadow')}</div>
-          <div class="tiny faint">Back ${timeAgo(pet.adventure.dueAt)}</div>
+          <div style="font-weight:700;font-size:14px">A note from ${esc(spot ? spot.name : 'the path')}</div>
+          <div class="tiny faint">${esc(pet.name)} is waiting for your word &mdash; moment ${moment.index + 1} of ${moment.total}.</div>
         </div>
       </div>
+      ${chip(`${moment.index + 1}/${moment.total}`, 'sky')}
     </div>
-    <div class="advtimeline"><div class="advtimeline__track"><div class="advtimeline__fill" style="width:${pctDone}%"></div></div></div>
+    <button class="btn btn--sage btn--block" style="margin-top:10px" data-act="read-adv">Read it and decide</button>
   </div>`;
 }
 
@@ -352,7 +339,7 @@ function mountHome(root, ctx) {
     doPetting(root, ctx, { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.5 });
   });
   root.querySelector('[data-act="scenes"]')?.addEventListener('click', () => openScenePicker(ctx));
-  root.querySelector('[data-act="collect"]')?.addEventListener('click', () => collectAdventure(root, ctx));
+  root.querySelector('[data-act="read-adv"]')?.addEventListener('click', () => ctx.go('adventures'));
   root.querySelector('[data-act="walk"]')?.addEventListener('click', () => openWalk(ctx));
   root.querySelector('[data-act="lie"]')?.addEventListener('click', () => toggleLie(root, ctx));
   root.querySelector('[data-act="getup"]')?.addEventListener('click', () => {
@@ -1584,22 +1571,40 @@ export function adventuresScreen(ctx) {
   const { pet } = ctx;
   if (!pet) return needPet(ctx, 'to send on an adventure');
   const phase = phaseFor(pet);
+  const moment = pet.adventure ? E.adventureMoment(pet) : null;
   const busy = !!pet.adventure;
-  const ready = E.adventureReady(pet);
-  const html = `
-  ${pet.adventure ? `<div class="card pad" style="margin-bottom:14px">
-    <div class="row row--between" style="margin-bottom:8px">
-      <div>
-        <div style="font-weight:700">${ready ? `${esc(pet.name)} is back` : `${esc(pet.name)} is out`}</div>
-        <div class="tiny faint">${ready ? 'Bring them in.' : `Back ${timeAgo(pet.adventure.dueAt)}`}</div>
-      </div>
-      <span class="chip ${ready ? 'chip--sage' : ''}">${ready ? 'Ready' : 'Walking'}</span>
-    </div>
-    <div class="advtimeline"><div class="advtimeline__track"><div class="advtimeline__fill" style="width:${E.adventureProgress(pet)}%"></div></div></div>
-    ${ready ? `<button class="btn btn--sage btn--block" style="margin-top:12px" data-act="collect">Welcome home</button>` : ''}
-  </div>` : ''}
+  const spotNow = pet.adventure ? ADVENTURE_SPOTS.find((s) => s.id === pet.adventure.spotId) : null;
 
-  <div class="tiny faint" style="margin-bottom:10px">Trips take real time. They come back tired, muddy and pleased with themselves, carrying something.</div>
+  let momentBlock = '';
+  if (pet.adventure && moment) {
+    const picks = Array.isArray(pet.adventure.picks) ? pet.adventure.picks : [];
+    const earlier = picks.map((p) => {
+      const def = (ADVENTURE_MOMENTS[pet.adventure.spotId] || []).find((m) => m.id === p.momentId);
+      const ch = def ? def.choices.find((c) => c.id === p.choiceId) : null;
+      return ch ? ch.label : null;
+    }).filter(Boolean);
+    momentBlock = `<div class="card pad advmoment-card" style="margin-bottom:14px" id="adv-moment">
+      <div class="advcard__art" style="border-radius:var(--r-md);overflow:hidden;height:110px;margin-bottom:12px">${spotArt(pet.adventure.spotId, phase)}</div>
+      <div class="row row--between" style="margin-bottom:8px">
+        <span class="chip">${esc(spotNow ? spotNow.name : 'Out there')}</span>
+        <span class="chip chip--sky">Moment ${moment.index + 1} of ${moment.total}</span>
+      </div>
+      <div class="advmoment__note">${esc(moment.text)}</div>
+      <div class="tiny faint" style="margin:8px 0 10px">${esc(pet.name)} is waiting for your word.</div>
+      ${moment.choices.length ? `<div class="stack">
+        ${moment.choices.map((c) => `<button class="listrow" data-choice="${esc(c.id)}">
+          <div class="listrow__ic">${icon('paw')}</div>
+          <div class="grow"><div class="listrow__t">${esc(c.label)}</div></div>
+          ${icon('chev', 'listrow__chev')}
+        </button>`).join('')}
+      </div>` : ''}
+      ${earlier.length ? `<div class="tiny faint" style="margin-top:10px;line-height:1.55">So far you told them: ${earlier.map((l) => esc(l)).join(' \u2192 ')}.</div>` : ''}
+    </div>`;
+  }
+
+  const html = `
+  ${momentBlock}
+  <div class="tiny faint" style="margin-bottom:10px">Trips are a handful of little moments, not a timer. Send them out, then answer what comes back: your choices shape what they bring home and the story you read after.</div>
   <div class="stack">
     ${ADVENTURE_SPOTS.map((s) => `
       <div class="advcard">
@@ -1607,11 +1612,11 @@ export function adventuresScreen(ctx) {
         <div class="advcard__top">
           <div class="row row--between">
             <div class="advcard__title">${esc(s.name)}</div>
-            <span class="chip">${s.minutes >= 60 ? `${Math.round(s.minutes / 60)} hr` : `${s.minutes} min`}</span>
+            <span class="chip">${E.ADVENTURE_MOMENT_COUNT} moments</span>
           </div>
           <div class="advcard__desc">${esc(s.blurb)}</div>
           <button class="btn btn--block ${busy ? '' : 'btn--primary'}" style="margin-top:10px" data-spot="${s.id}" ${busy ? 'disabled' : ''}>
-            ${busy ? 'Already out' : 'Send them'}
+            ${busy ? 'Already out' : 'Send them out'}
           </button>
         </div>
       </div>`).join('')}
@@ -1619,14 +1624,15 @@ export function adventuresScreen(ctx) {
   ${(pet.adventureLog || []).length ? `<div class="section-title">Where they have been</div>
     <div class="stack">${pet.adventureLog.slice(0, 6).map((a) => `<div class="card pad">
       <div class="row row--between"><div style="font-weight:650;font-size:14px">${esc(a.spot)}</div><div class="tiny faint">${timeAgo(a.at)}</div></div>
-      <div class="tiny" style="margin-top:5px;line-height:1.5">${esc(a.story)}</div>
-      <div class="row wrap" style="gap:5px;margin-top:8px">${a.finds.map((f) => chip(f, 'sun')).join('')}</div>
+      <div class="tiny" style="margin-top:5px;line-height:1.55">${esc(a.story)}</div>
+      ${(a.path || []).length ? `<div class="tiny faint" style="margin-top:6px;line-height:1.5">Your calls: ${a.path.map((p) => esc(p.choice)).join(' \u2192 ')}</div>` : ''}
+      <div class="row wrap" style="gap:5px;margin-top:8px">${(a.finds || []).length ? a.finds.map((f) => chip(f, 'sun')).join('') : chip('a good mood', 'sage')}</div>
     </div>`).join('')}</div>` : ''}
   `;
 
   return {
     title: 'Adventures',
-    sub: 'Short trips, real time, something to report',
+    sub: 'Little moments, your calls, a story you helped write',
     html,
     mount: (root) => {
       root.querySelectorAll('[data-spot]').forEach((b) => b.addEventListener('click', () => {
@@ -1635,32 +1641,54 @@ export function adventuresScreen(ctx) {
         ctx.save();
         sfx('page');
         petNotice(pet, res.petLine, { mood: 'adventure' });
-        toast(`${esc(pet.name)} will be back ${timeAgo(res.dueAt)}.`, { kind: 'adventure' });
+        toast(`${esc(pet.name)} is out. A first note has already come back.`, { kind: 'adventure' });
         ctx.rerender();
       }));
-      root.querySelector('[data-act="collect"]')?.addEventListener('click', () => collectAdventure(root, ctx));
+      root.querySelectorAll('[data-choice]').forEach((b) => b.addEventListener('click', () => chooseAdventure(b.dataset.choice, ctx)));
     },
   };
 }
 
-function collectAdventure(root, ctx) {
+function chooseAdventure(choiceId, ctx) {
   const { pet } = ctx;
-  const res = E.collectAdventure(pet);
+  const res = E.respondToAdventure(pet, choiceId);
   if (!res) return;
   ctx.save();
+  if (!res.done) {
+    sfx('page');
+    haptic('light');
+    toast(`<b>${esc(pet.name)}</b> \u2014 ${esc(res.reply)}`, { kind: 'adventure', ms: 4200 });
+    ctx.rerender();
+    return;
+  }
   sfx('ribbon');
-  const story = res.story;
+  ctx.rerender();
+  openAdventureReport(ctx, res.report);
+}
+
+function openAdventureReport(ctx, report) {
+  const { pet } = ctx;
+  if (!report) return;
+  const finds = report.finds || [];
+  const path = report.path || [];
   openSheet({
-    title: 'Back from the walk',
-    sub: `${esc(res.spot.name)} \u00b7 ${esc(pet.name)}`,
+    title: `Back from ${report.spot.name}`,
+    sub: `${pet.name} \u00b7 you helped write this one`,
     body: `
-      <div class="advcard__art" style="border-radius:var(--r-md);overflow:hidden;height:110px;margin-bottom:12px">${spotArt(res.spot.id, phaseFor(pet))}</div>
-      <div class="tiny" style="line-height:1.62">${esc(story)}</div>
+      <div class="advcard__art" style="border-radius:var(--r-md);overflow:hidden;height:110px;margin-bottom:12px">${spotArt(report.spot.id, phaseFor(pet))}</div>
+      <div class="tiny" style="line-height:1.62">${esc(report.story)}</div>
+      <div class="section-title" style="margin:16px 2px 8px">Your part in it</div>
+      <div class="advpath">
+        ${path.map((p) => `<div class="advpath__step">
+          <div class="tiny faint">${esc(p.moment)}</div>
+          <div class="advpath__choice">You chose: ${esc(p.choice)}</div>
+          <div class="tiny" style="line-height:1.5">${esc(p.reply)}</div>
+        </div>`).join('')}
+      </div>
       <div class="section-title" style="margin:16px 2px 8px">Brought back</div>
-      <div class="row wrap" style="gap:6px">${res.finds.map((f) => chip(f, 'sun')).join('')}</div>
-      <div class="tiny faint" style="margin-top:16px">${esc(res.petLine)}</div>`,
+      <div class="row wrap" style="gap:6px">${finds.length ? finds.map((f) => chip(f, 'sun')).join('') : chip('nothing but a good mood', 'sage')}</div>
+      <div class="tiny faint" style="margin-top:16px">${esc(report.petLine || '')}</div>`,
   });
-  ctx.rerenderSoft();
 }
 
 /* ---------------------------------------------------------------- WALK */
@@ -2406,7 +2434,7 @@ const RECORD_SHAPE = `{
   "tricks": { "sit": 2 },
   "unlocks": ["toy-ball"],
   "contest": { "obedience": { "rank": 0, "xp": 0 } },
-  "adventure": null | { "spotId", "dueAt" },
+  "adventure": null | { "spotId", "moments": ["..."], "step": 0, "picks": [ { "momentId", "choiceId" } ] },
   "seasons": { "active": "autumn", "completed": [] },
   "times": { "createdAt": 0, "clockOffsetMs": 0 },
   "flags": { "demo": false, "seeded": false }

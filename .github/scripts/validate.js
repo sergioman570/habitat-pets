@@ -24,7 +24,7 @@ async function main() {
 
   const {
     BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
-    UNLOCKS, ADVENTURE_SPOTS, TRICKS, TRAINING_TELLS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
+    UNLOCKS, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, TRICKS, TRAINING_TELLS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
   } = roster;
 
   /* 1. every breed trait exists */
@@ -140,7 +140,7 @@ async function main() {
   }
   ok('need metadata resolves');
 
-  /* 10. adventure spots have art + finds */
+  /* 10. adventure spots have art + finds, and each has moments to choose from */
   const scenesSrc = read('scenes.js');
   for (const spot of ADVENTURE_SPOTS) {
     if (!Array.isArray(spot.finds) || !spot.finds.length) fail(`spot ${spot.id}: no finds`);
@@ -148,8 +148,32 @@ async function main() {
       fail(`spot ${spot.id}: no spotArt branch in scenes.js`);
     }
     if (!spot.minutes) fail(`spot ${spot.id}: no duration`);
+    const moments = ADVENTURE_MOMENTS && ADVENTURE_MOMENTS[spot.id];
+    if (!Array.isArray(moments) || moments.length < 3) {
+      fail(`spot ${spot.id}: needs at least three moments to choose from`);
+      continue;
+    }
+    const momentIds = new Set();
+    let findChoices = 0;
+    for (const m of moments) {
+      if (!m.id || momentIds.has(m.id)) fail(`spot ${spot.id}: missing or duplicate moment id "${m.id}"`);
+      momentIds.add(m.id);
+      if (!m.text || m.text.length < 20) fail(`spot ${spot.id}/${m.id}: no moment text`);
+      if (!Array.isArray(m.choices) || m.choices.length < 2) { fail(`spot ${spot.id}/${m.id}: needs at least two choices`); continue; }
+      const choiceIds = new Set();
+      for (const c of m.choices) {
+        if (!c.id || choiceIds.has(c.id)) fail(`spot ${spot.id}/${m.id}: missing or duplicate choice id "${c.id}"`);
+        choiceIds.add(c.id);
+        if (!c.label || c.label.length < 4) fail(`spot ${spot.id}/${m.id}: choice ${c.id} has no label`);
+        if (!c.reply || c.reply.length < 8) fail(`spot ${spot.id}/${m.id}: choice ${c.id} has no reply`);
+        if (!c.story || c.story.length < 8) fail(`spot ${spot.id}/${m.id}: choice ${c.id} has no story line`);
+        if (c.find) findChoices++;
+      }
+      if (choiceIds.size < 2) fail(`spot ${spot.id}/${m.id}: choices do not differ`);
+    }
+    if (findChoices < 2) fail(`spot ${spot.id}: choices should be able to bring different things home`);
   }
-  ok('adventure spots resolve');
+  ok('adventure spots resolve, each with moments and choices');
 
   /* 10b. walk routes are complete (walked together in the room, not a timer) */
   if (!Array.isArray(WALK_ROUTES) || WALK_ROUTES.length < 3) fail('walk routes missing');
@@ -375,8 +399,11 @@ async function main() {
       engine.trainPet(pet, 'sit');
       engine.runContest(pet, 'obedience');
       engine.sendAdventure(pet, 'meadow');
-      pet.adventure.dueAt = 0;
-      engine.collectAdventure(pet);
+      for (let advStep = 0; advStep < 6 && engine.adventureWaiting(pet); advStep++) {
+        const advMoment = engine.adventureMoment(pet);
+        engine.respondToAdventure(pet, advMoment.choices[0].id);
+      }
+      if (pet.adventure) fail(`adventure did not finish for ${c.breedId}`);
       engine.careLie(pet);
       engine.careGetUp(pet);
       const beforeWalks = pet.counters.walks || 0;
@@ -725,6 +752,7 @@ async function main() {
     engine.careWalk(fresh, { routeId: 'block', finds: ['a leaf'] });
     fresh.adventure = { id: 'a1', spotId: 'meadow', startedAt: 0, dueAt: 0, minutes: 1 };
     engine.collectAdventure(fresh);
+    if (fresh.adventure) fail('collectAdventure should finish an old-shaped adventure');
 
     if (engine.favouriteOf(fresh, 'food') !== 'kibble') fail(`favourite food should be kibble, got ${engine.favouriteOf(fresh, 'food')}`);
     if (engine.favouriteOf(fresh, 'game') !== 'fetch') fail(`favourite game should be fetch, got ${engine.favouriteOf(fresh, 'game')}`);
@@ -982,6 +1010,111 @@ async function main() {
     fail('training course checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('training course: place, cue and reward are scored, practice teaches the trick');
+
+  /* 25. adventures are choose-your-path outings: moments come back, choices
+     shape the finds and the story, and no timer gates the trip */
+  try {
+    if (engine.ADVENTURE_MOMENT_COUNT < 2) fail('adventures should have several moments');
+    const advRoster = engine.storeRoster('2026-07-07');
+    const mkAdventurer = () => {
+      const pet = engine.candidateToPet(advRoster[0], { name: 'Rover', owner: { id: 'o1', name: 'Sam' } });
+      engine.tick(pet);
+      pet.care.needs = { hunger: 80, thirst: 80, cleanliness: 70, energy: 80, happiness: 70, bond: 30 };
+      return pet;
+    };
+
+    const pet = mkAdventurer();
+    const beforeLikes = engine.memoryOf(pet).counts.adventures;
+    const send = engine.sendAdventure(pet, 'meadow', { random: () => 0.4 });
+    if (!send) fail('sendAdventure returned nothing');
+    if (!pet.adventure || !Array.isArray(pet.adventure.moments)) fail('an adventure should draw moments');
+    const m0 = engine.adventureMoment(pet);
+    if (!m0 || !m0.text || !Array.isArray(m0.choices) || m0.choices.length < 2) fail('the first moment should have text and choices');
+    if (engine.adventureWaiting(pet) !== true) fail('the pet should be waiting on an answer right away');
+    if (engine.adventureProgress(pet) !== 0) fail('progress should start at zero');
+
+    const clone = mkAdventurer();
+    engine.sendAdventure(clone, 'meadow', { random: () => 0.4 });
+    if (JSON.stringify(clone.adventure.moments) !== JSON.stringify(pet.adventure.moments)) fail('moment drawing should follow the given random source');
+
+    const chosenDefs = [];
+    let guard = 0;
+    let last = null;
+    while (engine.adventureWaiting(pet) && guard < 8) {
+      guard++;
+      const moment = engine.adventureMoment(pet);
+      const def = ADVENTURE_MOMENTS.meadow.find((m) => m.id === moment.id);
+      if (!def) { fail('a drawn moment is not in the spot moments'); break; }
+      const pickChoice = def.choices.find((c) => c.find) || def.choices[0];
+      chosenDefs.push({ moment, choice: pickChoice });
+      last = engine.respondToAdventure(pet, pickChoice.id);
+      if (!last) { fail('respondToAdventure returned nothing'); break; }
+    }
+    if (!last || !last.done) fail('answering every moment should finish the outing');
+    const report = last && last.report;
+    if (!report) fail('the last answer should produce a report');
+    else {
+      if (!report.story || report.story.length < 40) fail('the report should have a story');
+      const expectedFinds = chosenDefs.map((c) => c.choice.find).filter(Boolean);
+      for (const f of expectedFinds) {
+        if (!report.finds.includes(f)) fail(`the report should carry ${f} home`);
+      }
+      for (const f of report.finds) {
+        if (!expectedFinds.includes(f)) fail(`the report brought home ${f} which no choice gave`);
+      }
+      for (const c of chosenDefs) {
+        if (!report.story.includes(c.choice.story)) fail('the story should include what your choice made happen');
+      }
+      if (!report.story.includes('Came home')) fail('the story should have an ending');
+      if (!pet.adventureLog || !pet.adventureLog.length) fail('a finished adventure should be logged');
+      else {
+        const entry = pet.adventureLog[0];
+        if (!entry.story || entry.story !== report.story) fail('the log should keep the story');
+        if (!Array.isArray(entry.path) || entry.path.length !== report.path.length) fail('the log should keep the path and the calls made');
+        else if (!entry.path.every((p) => p.choice)) fail('each path step should record the call');
+      }
+    }
+    if (pet.adventure) fail('the adventure should be cleared once the pet is home');
+    if (engine.adventureWaiting(pet)) fail('no moment should be waiting after the trip');
+    if (pet.counters.adventures !== 1) fail('a finished adventure should be counted');
+    if (engine.memoryOf(pet).counts.adventures < beforeLikes + 1) fail('a finished adventure should be remembered');
+    if (engine.adventureProgress(pet) !== 0) fail('progress should be zero again when no adventure is running');
+
+    /* a different path brings home different things and writes a different story */
+    const findPet = mkAdventurer();
+    engine.sendAdventure(findPet, 'meadow', { random: () => 0.4 });
+    while (engine.adventureWaiting(findPet)) {
+      const moment = engine.adventureMoment(findPet);
+      const def = ADVENTURE_MOMENTS.meadow.find((m) => m.id === moment.id);
+      const noFind = def.choices.find((c) => !c.find) || def.choices[0];
+      engine.respondToAdventure(findPet, noFind.id);
+    }
+    const findLog = findPet.adventureLog[0];
+    if (report && findLog.finds.length === report.finds.length && findLog.story === report.story) fail('different choices should shape the loot and the story');
+    if (!findLog.story || findLog.story.length < 40) fail('a trip with no find should still tell a story');
+
+    /* a choice with a cost to cleanliness applies it right away */
+    const effectPet = mkAdventurer();
+    effectPet.care.needs.cleanliness = 60;
+    engine.sendAdventure(effectPet, 'meadow', { random: () => 0.4 });
+    const effectMoment = engine.adventureMoment(effectPet);
+    const effectDef = ADVENTURE_MOMENTS.meadow.find((m) => m.id === effectMoment.id);
+    const dirty = effectDef.choices.find((c) => c.effect && c.effect.cleanliness < 0) || effectDef.choices[0];
+    const beforeClean = effectPet.care.needs.cleanliness;
+    engine.respondToAdventure(effectPet, dirty.id);
+    if (dirty.effect && dirty.effect.cleanliness < 0 && !(effectPet.care.needs.cleanliness < beforeClean)) fail('a muddy choice should make the pet muddier right away');
+
+    if (engine.respondToAdventure(mkAdventurer(), 'nope') !== null) fail('responding with no adventure should return null');
+
+    /* the record and its reports survive export/import */
+    const json = engine.exportString(pet);
+    const back = engine.importPet(json);
+    if (!back.ok) fail('adventure record failed to import');
+    else if (!back.pet.adventureLog || !back.pet.adventureLog[0].story) fail('adventure log lost on export/import');
+  } catch (e) {
+    fail('adventure choose-your-path checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('adventures: moments come back, choices shape finds and story');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);

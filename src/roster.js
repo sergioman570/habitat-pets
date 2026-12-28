@@ -719,6 +719,405 @@ export const ADVENTURE_SPOTS = [
   },
 ];
 
+/* ---------- adventure moments: the little reports the pet sends back ----------
+   Each outing draws a few of these moments. Every choice says what the pet
+   does right away, what it becomes in the story, what it carries home, and
+   what it costs or gives in the moment. */
+export const ADVENTURE_MOMENTS = {
+  meadow: [
+    {
+      id: 'meadow-hedge',
+      text: 'There is a gap in the hedge and something pale inside it. It could be a flower. It could be a very old wrapper. What should I do?',
+      choices: [
+        {
+          id: 'nose', label: 'Poke your nose in and see',
+          reply: 'Nose first into the hedge. Tail going. The hedge rustles in a way that suggests a decision.',
+          story: 'Poked a nose into the gap in the hedge and came out sneezing, holding something pale and soft.',
+          find: 'a pressed wildflower', effect: { cleanliness: -4, happiness: 3 },
+        },
+        {
+          id: 'watch', label: 'Sit and watch the gap a while',
+          reply: 'Sits. Watches the hedge for a long, quiet minute. Something in there is deciding too.',
+          story: 'Sat and watched the gap in the hedge until the wind moved it and something small came tumbling out.',
+          find: 'a feather bartered from a crow', effect: { happiness: 2 },
+        },
+        {
+          id: 'on', label: 'Leave it and carry on down the path',
+          reply: 'One last sniff. Then on, with the hedge behind you.',
+          story: 'Left the hedge alone and carried on down the path, which felt like the sensible thing.',
+          effect: { energy: 1 },
+        },
+      ],
+    },
+    {
+      id: 'meadow-dog',
+      text: 'There is another dog three fields over. Very small. Very loud. It has noticed me.',
+      choices: [
+        {
+          id: 'polite', label: 'Say hello and be polite',
+          reply: 'Long, formal sniff. A small wag. The little dog wags back.',
+          story: 'Met a small loud dog three fields over and was extremely polite about it.',
+          effect: { happiness: 4 },
+        },
+        {
+          id: 'run', label: 'Run with it for a minute',
+          reply: 'Runs. Is run after. Circles back with grass in both ears.',
+          story: 'Ran a fast circle with a small dog and lost track of who was chasing whom.',
+          find: 'half a biscuit, still good', effect: { cleanliness: -5, energy: -4, happiness: 5 },
+        },
+        {
+          id: 'close', label: 'Stay close to me and walk on',
+          reply: 'Stays close to your voice and walks on without looking back. Mostly.',
+          story: 'Walked on with a small dog shouting behind them and did not look back until the gate.',
+          effect: { energy: 1 },
+        },
+      ],
+    },
+    {
+      id: 'meadow-stone',
+      text: 'There is a stream of little stones running down the hill. I have found one that is perfect. I am sitting on it. What now?',
+      choices: [
+        {
+          id: 'bring', label: 'Bring it home',
+          reply: 'Gets a better grip on it and carries it like a job.',
+          story: 'Carried a smooth grey pebble all the way down the hill like a very important package.',
+          find: 'a smooth grey pebble', effect: { energy: -2 },
+        },
+        {
+          id: 'roll', label: 'Send it down the little stream',
+          reply: 'A nudge. A wobble. A small splash. Very pleased.',
+          story: 'Sent the perfect stone rolling down the little stream and watched it go, which was somehow even better than keeping it.',
+          effect: { happiness: 3 },
+        },
+        {
+          id: 'sit', label: 'Sit with it a while',
+          reply: 'Sits on the stone. Sits on the hill. The sun moves a little.',
+          story: 'Sat on a warm stone on the side of the hill long enough for the afternoon to change its mind about the weather.',
+          effect: { energy: 2, happiness: 2 },
+        },
+      ],
+    },
+    {
+      id: 'meadow-sun',
+      text: 'There is a patch of sun on the hill with nobody in it. It looks like it was left there for me.',
+      choices: [
+        {
+          id: 'nap', label: 'Take the nap',
+          reply: 'Down. Out. The grass is warm. The world is very quiet.',
+          story: 'Lay in a patch of sun on the hill until the patch moved and then lay in that one too.',
+          effect: { energy: 4, happiness: 3, cleanliness: -1 },
+        },
+        {
+          id: 'roll', label: 'Roll down the hill',
+          reply: 'Up. Over. Down. Repeats the same manoeuvre three more times.',
+          story: 'Rolled down the hill in a straight line, which nobody thought was possible, least of all them.',
+          find: 'a pressed wildflower', effect: { cleanliness: -5, happiness: 5 },
+        },
+        {
+          id: 'look', label: 'Look at the view, then come home',
+          reply: 'Stands at the top and looks at everything for a long minute. Then turns back.',
+          story: 'Stood at the top of the hill and looked at the whole day below before turning for home.',
+          effect: { happiness: 2 },
+        },
+      ],
+    },
+  ],
+  creekside: [
+    {
+      id: 'creekside-bridge',
+      text: 'There is something glinting under the bridge. The water is cold and very good at being water.',
+      choices: [
+        {
+          id: 'paddle', label: 'Paddle in and look',
+          reply: 'In to the ankles. In to the chest. Comes out holding a small cold gleam.',
+          story: 'Waded under the bridge with the water rushing past and came out holding something the river had been keeping.',
+          find: 'a bead of blue glass', effect: { cleanliness: -5, energy: -2 },
+        },
+        {
+          id: 'bank', label: 'Look from the bank',
+          reply: 'Looks. Looks harder. A paw goes out and hooks it neatly.',
+          story: 'Lay flat on the bank of the creek and hooked a bottle cap out of the shallows without getting wet at all.',
+          find: 'a bottle cap worn smooth', effect: { energy: -1 },
+        },
+        {
+          id: 'stones', label: 'Leave it and cross on the flat stones',
+          reply: 'Leaves the gleam. Crosses on the flat stones. Mostly.',
+          story: 'Crossed the creek on the flat stones without falling in, almost, which is a good result for a creek.',
+          effect: { energy: -1 },
+        },
+      ],
+    },
+    {
+      id: 'creekside-holey',
+      text: 'I found a stone with a hole straight through it. You can see the sky through the hole. It is a very good hole.',
+      choices: [
+        {
+          id: 'keep', label: 'Keep it for luck',
+          reply: 'Carries it carefully. Shows it to a duck.',
+          story: 'Found a lucky stone with a hole through it and carried it all the way along the creek, showing it to anyone who looked.',
+          find: 'a lucky stone with a hole in it', effect: { energy: -1, happiness: 2 },
+        },
+        {
+          id: 'swap', label: 'Leave it and find another',
+          reply: 'Puts it down. Looks for another. Finds a wet leaf instead.',
+          story: 'Put the holey stone down for the next traveller and picked up a leaf from the water instead.',
+          find: 'a wet leaf shaped like a heart', effect: { happiness: 2 },
+        },
+        {
+          id: 'sky', label: 'Look at the sky through it and move on',
+          reply: 'Looks at the sky through the stone one more time. Then walks on.',
+          story: 'Looked at the sky through a hole in a stone for a while and then went on with the afternoon.',
+          effect: { happiness: 1 },
+        },
+      ],
+    },
+    {
+      id: 'creekside-duck',
+      text: 'A duck has been following me. I am not sure who is following whom. It has opinions.',
+      choices: [
+        {
+          id: 'chat', label: 'Have a conversation with it',
+          reply: 'A long, one-sided chat. The duck listens. The duck says something. It goes on.',
+          story: 'Had a long and serious conversation with a duck that nobody else heard.',
+          effect: { happiness: 4, energy: -1 },
+        },
+        {
+          id: 'splash', label: 'Splash a paw and say hello properly',
+          reply: 'Splash. The duck goes off in a huff, which is a duck thing to do.',
+          story: 'Tried to introduce a paw to a duck and the duck left the conversation in a hurry.',
+          effect: { energy: -2 },
+        },
+        {
+          id: 'nod', label: 'Nod politely and walk on',
+          reply: 'Nods to the duck. The duck nods back. Probably.',
+          story: 'Said goodbye to a duck and left it to its afternoon on the water.',
+          effect: {},
+        },
+      ],
+    },
+    {
+      id: 'creekside-heartleaf',
+      text: 'A leaf came down the creek shaped exactly like a heart. Or a pear. I have sniffed it and I am fairly sure it is a heart.',
+      choices: [
+        {
+          id: 'take', label: 'Bring it home for me',
+          reply: 'Picks it up by the stem, very gently, like it might break.',
+          story: 'Brought a wet leaf up from the creek, held by the stem, like it was made for someone.',
+          find: 'a wet leaf shaped like a heart', effect: { happiness: 2 },
+        },
+        {
+          id: 'send', label: 'Send it on down the water',
+          reply: 'A paw. A nudge. The leaf goes on its way, turning slowly.',
+          story: 'Sent a leaf shaped like a heart down the creek and watched it out of sight.',
+          effect: { happiness: 2 },
+        },
+        {
+          id: 'race', label: 'Race it along the bank',
+          reply: 'Two strides. The leaf is gone. The leaf wins.',
+          story: 'Tried to race a leaf along the bank of the creek and lost cheerfully.',
+          effect: { energy: -2, happiness: 1 },
+        },
+      ],
+    },
+  ],
+  oldorchard: [
+    {
+      id: 'orchard-apple',
+      text: 'An apple fell right next to me. I did not knock it down. This is a gift and I am treating it as one.',
+      choices: [
+        {
+          id: 'bite', label: 'Have one bite',
+          reply: 'One bite. Not two. A very polite amount of apple.',
+          story: 'Was given an apple by the orchard itself and ate exactly one bite, which was extremely restrained.',
+          find: 'an apple with one bite out of it', effect: { hunger: 6, cleanliness: -2 },
+        },
+        {
+          id: 'birds', label: 'Leave it for the birds',
+          reply: 'Looks at the apple. Looks at the sky. Decides to share.',
+          story: 'Left the fallen apple where the birds could find it and watched who came down first.',
+          effect: { happiness: 2 },
+        },
+        {
+          id: 'chase', label: 'Roll it down the path',
+          reply: 'A nudge with the nose. The apple rolls. The chase is on.',
+          story: 'Rolled an apple down the orchard path and chased it into the nettles, where it got away.',
+          effect: { cleanliness: -4, energy: -2, happiness: 2 },
+        },
+      ],
+    },
+    {
+      id: 'orchard-bees',
+      text: 'The bees are busy on the clover and are not interested in me at all. I find this slightly insulting.',
+      choices: [
+        {
+          id: 'listen', label: 'Sit quietly and listen',
+          reply: 'Sits still. The whole orchard hums. A bee lands on a paw and moves on.',
+          story: 'Sat in the shade of the old orchard and listened to the whole thing hum until the bees accepted them.',
+          effect: { energy: 2, happiness: 3 },
+        },
+        {
+          id: 'sniff', label: 'Sniff the clover very carefully',
+          reply: 'A careful sniff. Another sniff. A sneeze.',
+          story: 'Sniffed a clover flower very carefully and sneezed, and found something underneath it.',
+          find: 'a curl of dried peel', effect: { cleanliness: -1 },
+        },
+        {
+          id: 'distance', label: 'Watch from a safe distance',
+          reply: 'Watches from the shade. The bees keep working.',
+          story: 'Watched the bees from the shade without bothering a single one of them.',
+          effect: {},
+        },
+      ],
+    },
+    {
+      id: 'orchard-snail',
+      text: 'There is an empty snail shell under the leaves. It is perfect. It has been here longer than the tree.',
+      choices: [
+        {
+          id: 'carry', label: 'Carry it home',
+          reply: 'Picks it up with enormous care and does not set it down.',
+          story: 'Carried an empty snail shell all the way across the orchard without letting it touch the ground.',
+          find: 'a snail shell, empty and perfect', effect: { energy: -1 },
+        },
+        {
+          id: 'look', label: 'Look at it and leave it',
+          reply: 'Looks at it for a while. Puts a sniff on it. Leaves it.',
+          story: 'Found a perfect empty snail shell under the leaves and left it exactly where it was.',
+          effect: { happiness: 1 },
+        },
+        {
+          id: 'cover', label: 'Tuck it back under the leaves',
+          reply: 'A nudge of leaf over shell. Tidy. Respectful.',
+          story: 'Tucked the empty snail shell back under the leaves so the next small thing could find it.',
+          effect: { happiness: 1 },
+        },
+      ],
+    },
+    {
+      id: 'orchard-bark',
+      text: 'There is a piece of bark hanging off the old tree like a ribbon. It wants to be pulled. I can tell.',
+      choices: [
+        {
+          id: 'pull', label: 'Pull it off',
+          reply: 'A careful grip. A small tug. The bark comes away in one long strip.',
+          story: 'Pulled a ribbon of bark off the old tree in one long strip, without damaging anything that mattered.',
+          find: 'a ribbon of bark', effect: { energy: -1 },
+        },
+        {
+          id: 'roots', label: 'Leave it and nose the roots instead',
+          reply: 'Nose in the roots. Something under the leaves.',
+          story: 'Left the bark hanging on the tree and found something hidden in the roots instead.',
+          find: 'a curl of dried peel', effect: {},
+        },
+        {
+          id: 'shade', label: 'Lie in the shade for a minute',
+          reply: 'Down in the shade. The orchard smells of cider. The minute becomes two.',
+          story: 'Lay under the old tree in the shade that smells of cider and let the afternoon be slow.',
+          effect: { energy: 3, happiness: 2 },
+        },
+      ],
+    },
+  ],
+  hilltop: [
+    {
+      id: 'hilltop-bench',
+      text: 'The bench at the top is warm. There is something tucked into the crack at the back of it.',
+      choices: [
+        {
+          id: 'reach', label: 'Dig it out',
+          reply: 'A paw goes in. A paw comes out. A small brass thing is stuck to it.',
+          story: 'Reached into the crack at the back of the bench and pulled out something small and old.',
+          find: 'a button, brass, very old', effect: { energy: -1 },
+        },
+        {
+          id: 'look', label: 'Look at it first',
+          reply: 'Looks. Sniffs. Looks again. Wags a paw at it.',
+          story: 'Found something tucked into the back of the bench and looked at it for a long time before deciding.',
+          find: 'a coin from a country you cannot place', effect: { happiness: 2 },
+        },
+        {
+          id: 'bench', label: 'Leave it and sit on the bench',
+          reply: 'Climbs up. Sits. Looks at everything below.',
+          story: 'Left the thing in the crack alone and sat on the warm bench like somebody who had built it.',
+          effect: { energy: 2, happiness: 3 },
+        },
+      ],
+    },
+    {
+      id: 'hilltop-view',
+      text: 'I can see the whole town from up here. I can see our roof. It is very small and I am very high.',
+      choices: [
+        {
+          id: 'stay', label: 'Stay and look for a while',
+          reply: 'Stands at the edge. Looks for a long time. The wind moves their ears.',
+          story: 'Stood at the top of the hill and looked at the whole town, including one particular roof, for a long time.',
+          find: 'a view worth the walk', effect: { happiness: 4, energy: -1 },
+        },
+        {
+          id: 'call', label: 'Come back to the path',
+          reply: 'Comes back to the path and does not look down again.',
+          story: 'Looked at the whole town once from the top and then came back to the path and got on with it.',
+          effect: {},
+        },
+        {
+          id: 'tell', label: 'Sit down and tell me what you see',
+          reply: 'Sits. Looks. Listens to the wind.',
+          story: 'Sat at the top of the hill and watched the town below until the light started to change.',
+          effect: { happiness: 3, energy: 1 },
+        },
+      ],
+    },
+    {
+      id: 'hilltop-note',
+      text: 'There is a folded piece of paper under the bench. The handwriting is very small and very careful. I cannot read it but I am sure it is important.',
+      choices: [
+        {
+          id: 'bring', label: 'Bring it home to me',
+          reply: 'Picks up the paper by one corner and holds it like a letter.',
+          story: 'Found a note in tiny careful handwriting under the bench and brought it home without creasing it.',
+          find: 'a note in tiny handwriting', effect: { happiness: 2 },
+        },
+        {
+          id: 'leave', label: 'Leave it under the bench',
+          reply: 'Tucks it back with a paw. Under the bench. Where it lives.',
+          story: 'Put the little folded note back under the bench and left it for the next person who came up the hill.',
+          effect: { happiness: 1 },
+        },
+        {
+          id: 'sniff', label: 'Give it one sniff and move on',
+          reply: 'A sniff. A look. Then the bench and the wind again.',
+          story: 'Gave the folded note one long sniff to be certain about it and then went back to the view.',
+          effect: {},
+        },
+      ],
+    },
+    {
+      id: 'hilltop-home',
+      text: 'The way down is longer than the way up. I have decided to walk it anyway. I am just telling you in case.',
+      choices: [
+        {
+          id: 'run', label: 'Come home at a run',
+          reply: 'Off like a small streak of weather, down the hill.',
+          story: 'Came down the hill at a run, skidding the last few steps and very proud of the stopping.',
+          effect: { energy: -3, happiness: 3 },
+        },
+        {
+          id: 'slow', label: 'Take your time',
+          reply: 'Slower. The light goes gold. The hill goes quiet.',
+          story: 'Walked down the hill slowly with the light going gold behind them and stopped twice to look back.',
+          effect: { energy: -1, happiness: 2 },
+        },
+        {
+          id: 'rest', label: 'Rest a minute first',
+          reply: 'One more sit on the bench. One more look. Then the hill.',
+          story: 'Sat on the bench one last time at the top of the hill before starting the long walk down.',
+          effect: { energy: 2, happiness: 2 },
+        },
+      ],
+    },
+  ],
+};
+
 /* ---------- walks: taken together, right now, on a lead ---------- */
 export const WALK_ROUTES = [
   {

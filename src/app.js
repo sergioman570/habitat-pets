@@ -184,8 +184,9 @@ function onReturn() {
       petNotice(pet, E.greetingLine(pet), { mood: 'care' });
     }
   }
-  if (E.adventureReady(pet)) {
-    petNotice(pet, `Back from the walk. ${pick(SPEECH.adventureBack)}`, { mood: 'adventure', ms: 6000 });
+  if (E.adventureWaiting(pet)) {
+    const note = E.adventureMoment(pet);
+    if (note && note.text) petNotice(pet, note.text, { mood: 'adventure', ms: 6500 });
   }
   const newUnlocks = E.claimUnlocks(pet);
   if (newUnlocks.length) {
@@ -307,7 +308,7 @@ function topbarHTML(screen) {
 
 function tabbarHTML(screen) {
   const pet = currentPet();
-  const ready = pet && E.adventureReady(pet);
+  const ready = pet && E.adventureWaiting(pet);
   return `<nav class="tabbar">
     <div class="tabbar__inner">
       ${TABS.map((t) => {

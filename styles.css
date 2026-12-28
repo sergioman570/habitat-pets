@@ -1451,6 +1451,32 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 }
 .course-pet[data-tell="done"] svg, .course-pet[data-tell="none"] svg { animation: none; }
 
+/* ---------- adventure moments: choose your path ---------- */
+.advnote-card {
+  border-color: rgba(127, 169, 196, 0.45);
+  background: linear-gradient(180deg, rgba(127, 169, 196, 0.12), rgba(127, 169, 196, 0.03));
+}
+.advmoment-card { border-color: rgba(127, 169, 196, 0.4); }
+.advmoment__note {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--cream-deep);
+  border-left: 3px solid var(--sky);
+}
+.advpath { display: flex; flex-direction: column; gap: 8px; }
+.advpath__step {
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  line-height: 1.45;
+}
+.advpath__choice { font-size: 13px; font-weight: 700; color: var(--clay-deep); margin: 3px 0; }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }

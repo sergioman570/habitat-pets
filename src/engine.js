@@ -7,7 +7,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, TRAIT_KEYS,
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
-  RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS,
+  RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
   SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, GAMES, pick,
 } from './roster.js';
 
@@ -1102,53 +1102,165 @@ export function rankProgress(pet, classId) {
 }
 
 /* ------------------------------------------------------------ adventures */
+/* An outing is a handful of little moments the pet sends back. You choose
+   how it responds to what it finds; those choices shape the finds it carries
+   home and the story you read afterwards. Nothing waits on a timer. */
 
-export function sendAdventure(pet, spotId) {
+export const ADVENTURE_MOMENT_COUNT = 3;
+
+function adventurePool(spotId) {
+  const list = ADVENTURE_MOMENTS[spotId];
+  return Array.isArray(list) ? list : [];
+}
+
+function drawAdventureMoments(spotId, random = Math.random) {
+  const pool = [...adventurePool(spotId)];
+  const ids = [];
+  while (ids.length < ADVENTURE_MOMENT_COUNT && pool.length) {
+    const i = Math.floor(random() * pool.length);
+    ids.push(pool.splice(i, 1)[0].id);
+  }
+  return ids;
+}
+
+function adventureMomentDef(spotId, momentId) {
+  return adventurePool(spotId).find((m) => m.id === momentId) || null;
+}
+
+export function sendAdventure(pet, spotId, opts = {}) {
   const spot = ADVENTURE_SPOTS.find((s) => s.id === spotId);
   if (!spot) return null;
   const t = petNow(pet);
-  const tm = traitMods(pet);
-  const p = personalityOf(pet).mods || {};
   const minutes = Math.round(spot.minutes * (0.85 + Math.random() * 0.3));
-  const travel = { ...spot };
+  const moments = drawAdventureMoments(spotId, opts.random);
   pet.adventure = {
-    id: uid('adv'), spotId, startedAt: t, dueAt: t + minutes * 60000,
-    minutes, createdAt: t,
+    id: uid('adv'), spotId, startedAt: t, minutes, createdAt: t,
+    moments, step: 0, picks: [],
   };
-  pet.care.needs.happiness = clamp(pet.care.needs.happiness + 6);
-  addBond(pet, 1.2);
-  pushJournal(pet, 'adventure', `${pet.name} set off for ${spot.name}. Back in about ${minutes} minutes.`);
-  return { spot: travel, dueAt: pet.adventure.dueAt, minutes, petLine: pick(SPEECH.adventureAway) };
+  pet.care.needs.happiness = clamp(pet.care.needs.happiness + 4);
+  addBond(pet, 0.8);
+  pushJournal(pet, 'adventure', `${pet.name} set off for ${spot.name}. A note has already come back.`);
+  return { spot: { ...spot }, minutes, petLine: pick(SPEECH.adventureAway), moment: adventureMoment(pet) };
 }
 
+/* the moment the pet is waiting on your answer for. Older, timer-shaped
+   adventures are brought into the same shape the first time they are read. */
+export function adventureMoment(pet) {
+  const adv = pet.adventure;
+  if (!adv) return null;
+  if (!Array.isArray(adv.moments)) {
+    adv.moments = drawAdventureMoments(adv.spotId);
+    adv.step = 0;
+    adv.picks = [];
+  }
+  const total = adv.moments.length;
+  const idx = Math.max(0, adv.step || 0);
+  if (!total || idx >= total) return null;
+  const moment = adventureMomentDef(adv.spotId, adv.moments[idx]);
+  if (!moment) {
+    return { index: idx, total, id: adv.moments[idx], text: 'Something is moving out there, but it has not sent word back yet.', choices: [] };
+  }
+  return {
+    index: idx, total, id: moment.id, text: moment.text,
+    choices: moment.choices.map((c) => ({ id: c.id, label: c.label })),
+  };
+}
+
+export function adventureWaiting(pet) {
+  return !!adventureMoment(pet);
+}
+
+/* the old name for "the pet is out there and is waiting on you" */
 export function adventureReady(pet) {
-  if (!pet.adventure) return false;
-  return petNow(pet) >= pet.adventure.dueAt;
+  return adventureWaiting(pet);
 }
 
 export function adventureProgress(pet) {
-  if (!pet.adventure) return 0;
-  const { startedAt, dueAt } = pet.adventure;
-  return clamp(((petNow(pet) - startedAt) / Math.max(1, dueAt - startedAt)) * 100);
+  const adv = pet.adventure;
+  if (!adv) return 0;
+  if (Array.isArray(adv.moments) && adv.moments.length) {
+    return clamp(((adv.step || 0) / adv.moments.length) * 100);
+  }
+  return 100;
 }
 
-export function collectAdventure(pet) {
-  if (!adventureReady(pet)) return null;
+/* how you answer one moment: it changes what the pet does now, what it
+   carries home, and the sentence that ends up in the story */
+export function respondToAdventure(pet, choiceId) {
   const adv = pet.adventure;
-  const spot = ADVENTURE_SPOTS.find((s) => s.id === adv.spotId) || ADVENTURE_SPOTS[0];
-  const tm = traitMods(pet);
-  const findsWanted = Math.random() < 0.35 * tm.adventureFind ? 2 : 1;
-  const finds = [];
-  const pool = [...spot.finds];
-  for (let i = 0; i < findsWanted && pool.length; i++) {
-    finds.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  if (!adv || !Array.isArray(adv.moments)) return null;
+  const idx = adv.step || 0;
+  const momentId = adv.moments[idx];
+  const moment = adventureMomentDef(adv.spotId, momentId);
+  if (!moment) return null;
+  const choice = moment.choices.find((c) => c.id === choiceId);
+  if (!choice) return null;
+
+  adv.picks = Array.isArray(adv.picks) ? adv.picks : [];
+  adv.picks.push({ momentId, choiceId: choice.id });
+  adv.step = idx + 1;
+
+  const effect = choice.effect || {};
+  const n = pet.care.needs;
+  if (effect.hunger) n.hunger = clamp(n.hunger + effect.hunger);
+  if (effect.thirst) n.thirst = clamp(n.thirst + effect.thirst);
+  if (effect.cleanliness) n.cleanliness = clamp(n.cleanliness + effect.cleanliness);
+  if (effect.energy) n.energy = clamp(n.energy + effect.energy);
+  if (effect.happiness) n.happiness = clamp(n.happiness + effect.happiness);
+
+  const total = adv.moments.length;
+  if (adv.step < total) {
+    return {
+      done: false, reply: choice.reply, storyLine: choice.story,
+      moment: adventureMoment(pet), index: adv.step, total,
+    };
   }
+  const report = completeAdventure(pet);
+  return { done: true, reply: choice.reply, storyLine: choice.story, report };
+}
+
+/* compose the report from the path the two of you took */
+function composeAdventureStory(spot, path, finds) {
+  const openings = {
+    meadow: 'Set off down the path with the grass up to the shoulder and the day wide open.',
+    creekside: 'Took the low path along the water, where the air is cold and the stones are flat.',
+    oldorchard: 'Went in under the old trees, where the shade smells of apples and the bees mind their own business.',
+    hilltop: 'Took the long way up to the top of the hill with the whole town somewhere below.',
+  };
+  const opening = openings[spot.id] || 'Set off down the path to see what there was to see.';
+  const middle = path.map((p) => p.story).filter(Boolean).join(' ');
+  const closing = finds.length
+    ? `Came home tired, muddy and extremely pleased, carrying ${finds.join(' and ')}.`
+    : 'Came home tired, empty-mouthed and extremely pleased with the day.';
+  return [opening, middle, closing].filter(Boolean).join(' ');
+}
+
+export function completeAdventure(pet) {
+  const adv = pet.adventure;
+  if (!adv) return null;
+  const spot = ADVENTURE_SPOTS.find((s) => s.id === adv.spotId) || ADVENTURE_SPOTS[0];
+  const picks = Array.isArray(adv.picks) ? adv.picks : [];
+  const path = [];
+  const finds = [];
+  for (const p of picks) {
+    const moment = adventureMomentDef(spot.id, p.momentId);
+    const choice = moment ? moment.choices.find((c) => c.id === p.choiceId) : null;
+    if (!moment || !choice) continue;
+    if (choice.find && !finds.includes(choice.find)) finds.push(choice.find);
+    path.push({
+      momentId: moment.id, moment: moment.text,
+      choiceId: choice.id, choice: choice.label,
+      reply: choice.reply, story: choice.story, find: choice.find || null,
+    });
+  }
+  const story = composeAdventureStory(spot, path, finds);
+
   const n = pet.care.needs;
   n.hunger = clamp(n.hunger - 22);
   n.thirst = clamp(n.thirst - 26);
-  n.cleanliness = clamp(n.cleanliness - 24);
-  n.energy = clamp(n.energy - 16);
-  n.happiness = clamp(n.happiness + 16);
+  n.cleanliness = clamp(n.cleanliness - 18);
+  n.energy = clamp(n.energy - 14);
+  n.happiness = clamp(n.happiness + 14);
   addBond(pet, 2.6);
   pet.adventuresDone = (pet.adventuresDone || 0) + 1;
   pet.counters.adventures = (pet.counters.adventures || 0) + 1;
@@ -1159,50 +1271,32 @@ export function collectAdventure(pet) {
     if (!mem.firsts.firstAdventure) mem.firsts.firstAdventure = petNow(pet);
   }
 
-  const stories = adventureStory(pet, spot, finds);
   pet.adventure = null;
   pet.adventureLog = pet.adventureLog || [];
-  pet.adventureLog.unshift({ at: petNow(pet), spot: spot.name, finds, story: stories });
+  pet.adventureLog.unshift({
+    at: petNow(pet), spot: spot.name, spotId: spot.id, finds, story,
+    path: path.map((p) => ({ moment: p.moment, choice: p.choice, reply: p.reply, story: p.story, find: p.find })),
+  });
   if (pet.adventureLog.length > 40) pet.adventureLog.length = 40;
-  pushJournal(pet, 'adventure', `${pet.name} came back from ${spot.name} with ${finds.join(' and ')}.`);
-  return { spot, finds, story: stories, petLine: pick(SPEECH.adventureBack) };
+  pushJournal(pet, 'adventure', `${pet.name} came back from ${spot.name}${finds.length ? ` with ${finds.join(' and ')}` : ''}.`);
+  return { spot, finds, story, path, petLine: pick(SPEECH.adventureBack), momentCount: path.length };
 }
 
-function adventureStory(pet, spot, finds) {
-  const openings = [
-    `Set off down the path before the light got going.`,
-    `Left at a trot and did not look back until the gate.`,
-    `Took the long way round, the way with the good smells.`,
-  ];
-  const middles = {
-    meadow: [
-      `The grass was taller than expected. Something rustled and turned out to be a leaf.`,
-      `Met a dog three fields over. Exchanged a long, formal sniff.`,
-      `Found a patch of sun and lay in it for longer than was strictly necessary.`,
-    ],
-    creekside: [
-      `The water was cold enough to be a surprise every time.`,
-      `Crossed on the flat stones without falling in. Mostly.`,
-      `Watched something silver move under the bridge for a while.`,
-    ],
-    oldorchard: [
-      `An apple fell while standing underneath it. Took this as a gift.`,
-      `The bees were busy and completely uninterested.`,
-      `Sat in the shade and listened to the whole orchard hum.`,
-    ],
-    hilltop: [
-      `Climbed the last bit fast, then stood at the top and looked at everything.`,
-      `The bench was warm. Sat on it and watched the town below.`,
-      `Could see the roof of home from up there, which was reassuring.`,
-    ],
-  }[spot.id] || [`Wandered.`];
-  const closes = [
-    `Came home tired, muddy and extremely pleased with itself.`,
-    `Returned at a run, skidding the last few steps.`,
-    `Walked back slowly, carrying things with great care.`,
-  ];
-  const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
-  return `${pickOne(openings)} ${pickOne(middles)} Brought back ${finds.join(' and ')}. ${pickOne(closes)}`;
+/* answer every remaining moment with the first choice — keeps old callers working */
+export function collectAdventure(pet) {
+  if (!pet.adventure) return null;
+  let report = null;
+  let guard = 0;
+  while (pet.adventure && guard < 8) {
+    guard++;
+    const moment = adventureMoment(pet);
+    if (!moment || !moment.choices.length) break;
+    const res = respondToAdventure(pet, moment.choices[0].id);
+    if (!res) break;
+    if (res.done) { report = res.report; break; }
+  }
+  if (!report && pet.adventure) report = completeAdventure(pet);
+  return report;
 }
 
 /* ------------------------------------------------------------ walks */
