@@ -4,6 +4,7 @@
 import { icon } from './icons.js';
 import { petSVG, petHeadSVG, breedPortrait, mix } from './art.js';
 import { sceneSVG, clockPhase, spotArt } from './scenes.js';
+import { photoCardSVG, PHOTO_CARD } from './photo.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, meterHTML, chip,
   copyToClipboard, download, confetti, timeAgo, fmtClock, fmtDate, ordSuffix, pct,
@@ -165,6 +166,7 @@ export function homeScreen(ctx) {
       <button class="btn btn--ghost btn--sm grow" data-act="pet">${icon('hand')} Pet</button>
       <button class="btn btn--ghost btn--sm grow" data-act="walk">${icon('walk')} Walk</button>
       <button class="btn btn--ghost btn--sm grow" data-act="lie">${icon('bed')} Lie</button>
+      <button class="btn btn--ghost btn--sm grow" data-act="photo">${icon('camera')} Photo</button>
       <button class="btn btn--ghost btn--sm" data-act="scenes" aria-label="Scenes">${icon('leaf')} Scenes</button>
     </div>
 
@@ -342,6 +344,7 @@ function mountHome(root, ctx) {
   root.querySelector('[data-act="read-adv"]')?.addEventListener('click', () => ctx.go('adventures'));
   root.querySelector('[data-act="walk"]')?.addEventListener('click', () => openWalk(ctx));
   root.querySelector('[data-act="lie"]')?.addEventListener('click', () => toggleLie(root, ctx));
+  root.querySelector('[data-act="photo"]')?.addEventListener('click', () => takePhoto(ctx));
   root.querySelector('[data-act="getup"]')?.addEventListener('click', () => {
     E.careGetUp(pet);
     sfx('tap');
@@ -494,6 +497,215 @@ function mountBrain(root, ctx, stage, wrap) {
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+/* ------------------------------------------------------------ PHOTOGRAPHY */
+
+let photoBusy = false;
+
+function photoDateLabel(ms) {
+  try {
+    return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch (e) { return ''; }
+}
+
+function photoFileName(photo, pet) {
+  const safe = String(pet.name || 'pet').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'pet';
+  const day = new Date(photo.at || Date.now()).toISOString().slice(0, 10);
+  const head = String(photo.image || '').slice(0, 24);
+  const ext = head.indexOf('image/png') >= 0 ? 'png' : head.indexOf('image/jpeg') >= 0 ? 'jpg' : 'svg';
+  return `${safe}-${day}.${ext}`;
+}
+
+/* draw the keepsake card into a picture. If the browser will not give us a
+   canvas copy, the card's own SVG is still a perfectly good picture. */
+function svgToPhotoDataUrl(svg) {
+  return new Promise((resolve) => {
+    const fallback = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    let settled = false;
+    const finish = (val) => { if (settled) return; settled = true; resolve(val); };
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = PHOTO_CARD.pixelWidth;
+          c.height = PHOTO_CARD.pixelHeight;
+          const g = c.getContext('2d');
+          if (!g) { finish(fallback); return; }
+          g.fillStyle = '#fffaf1';
+          g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, 0, 0, c.width, c.height);
+          let out = '';
+          try { out = c.toDataURL('image/jpeg', 0.84); } catch (e1) { out = ''; }
+          if (!out || out.indexOf('data:image/') !== 0) {
+            try { out = c.toDataURL('image/png'); } catch (e2) { out = ''; }
+          }
+          finish(out && out.indexOf('data:image/') === 0 ? out : fallback);
+        } catch (e) { finish(fallback); }
+      };
+      img.onerror = () => finish(fallback);
+      img.src = fallback;
+      setTimeout(() => finish(fallback), 1800);
+    } catch (e) { finish(fallback); }
+  });
+}
+
+function cameraFlash() {
+  try {
+    const f = el('<div class="camera-flash"></div>');
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 420);
+  } catch (e) {}
+}
+
+async function takePhoto(ctx) {
+  const { pet } = ctx;
+  if (!pet || photoBusy) return;
+  photoBusy = true;
+  try {
+    const breed = breedById(pet.breed);
+    const brain = B.brainFor(pet);
+    const sceneId = pet.home?.scene || 'home';
+    const opts = {
+      sceneId,
+      sceneName: SCENES[sceneId]?.name || 'The room',
+      phase: phaseFor(pet),
+      mood: E.overallMood(pet),
+      dayPart: E.dayPartLabel(E.dayPart(pet)).toLowerCase(),
+      sleeping: E.isAsleep(pet),
+      accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
+      scruffy: E.scruffiness(pet),
+      dirt: E.dirtyLevel(pet),
+      petX: brain.x || 0,
+      facing: brain.facing || 'front',
+      dateLabel: photoDateLabel(Date.now()),
+    };
+    cameraFlash();
+    sfx('tap');
+    haptic('light');
+    const svg = photoCardSVG(breed, pet, opts);
+    const image = await svgToPhotoDataUrl(svg);
+    const photo = E.addPhoto(pet, {
+      image,
+      sceneId,
+      sceneName: opts.sceneName,
+      phase: opts.phase,
+      dayPart: opts.dayPart,
+      mood: opts.mood,
+      dateLabel: opts.dateLabel,
+      width: PHOTO_CARD.pixelWidth,
+      height: PHOTO_CARD.pixelHeight,
+    });
+    if (!photo) {
+      toast('The camera did not catch that one. Try again.', { kind: 'care' });
+      return;
+    }
+    ctx.save();
+    sfx('right');
+    openPhotoSheet(ctx, photo, true);
+  } finally {
+    photoBusy = false;
+  }
+}
+
+function albumStrip(ctx, currentId) {
+  const { pet } = ctx;
+  const album = E.photoAlbum(pet);
+  if (album.length < 2) return '';
+  return `<div class="section-title" style="margin:16px 2px 8px">Album <small>${album.length} kept</small></div>
+    <div class="photo-strip">
+      ${album.map((ph) => `<button class="photo-thumb ${ph.id === currentId ? 'is-on' : ''}" data-photo="${esc(ph.id)}" aria-label="Photograph from ${esc(ph.dateLabel || fmtDate(ph.at))}">
+        <img src="${esc(ph.image)}" alt="">
+      </button>`).join('')}
+    </div>`;
+}
+
+function openPhotoSheet(ctx, photo, fresh = false) {
+  const { pet } = ctx;
+  if (!photo) return;
+  const sceneName = photo.sceneName || SCENES[photo.sceneId]?.name || 'the room';
+  openSheet({
+    title: fresh ? 'A kept moment' : 'Photograph',
+    sub: `${esc(pet.name)} \u00b7 ${esc(photo.dateLabel || fmtDate(photo.at))} \u00b7 ${esc(sceneName)}`,
+    body: `
+      <div class="photo-card">
+        <img class="photo-print" src="${esc(photo.image)}" alt="Keepsake photograph of ${esc(pet.name)} in ${esc(sceneName)}">
+        <div class="photo-meta">
+          <div class="photo-name">${esc(pet.name)}</div>
+          <div class="tiny faint">${esc(photo.dateLabel || fmtDate(photo.at))}</div>
+        </div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        <button class="btn btn--primary grow" id="photo-share">${icon('upload')} Share</button>
+        <button class="btn btn--ghost grow" id="photo-save">${icon('download')} Save picture</button>
+      </div>
+      <div class="tiny faint center" style="margin-top:8px">Kept in the album on this device. Long-press the picture to save it to your photos.</div>
+      ${albumStrip(ctx, photo.id)}`,
+    onMount: (body) => {
+      body.querySelector('#photo-share')?.addEventListener('click', () => { sharePhoto(ctx, photo); });
+      body.querySelector('#photo-save')?.addEventListener('click', () => { savePhotoPicture(ctx, photo, false); });
+      body.querySelectorAll('[data-photo]').forEach((b) => b.addEventListener('click', () => {
+        const next = E.photoAlbum(pet).find((p) => p.id === b.dataset.photo);
+        if (next) openPhotoSheet(ctx, next, false);
+      }));
+    },
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl).split(',');
+  const head = parts[0] || '';
+  const mime = (head.match(/:(.*?);/) || [])[1] || 'image/png';
+  if (/;base64/.test(head)) {
+    const bin = atob(parts[1] || '');
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  return new Blob([decodeURIComponent(parts[1] || '')], { type: mime });
+}
+
+function downloadPhoto(ctx, photo) {
+  const { pet } = ctx;
+  try {
+    const a = document.createElement('a');
+    a.href = photo.image;
+    a.download = photoFileName(photo, pet);
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {}
+}
+
+async function sharePhoto(ctx, photo) {
+  const { pet } = ctx;
+  try {
+    if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
+      const blob = dataUrlToBlob(photo.image);
+      const file = new File([blob], photoFileName(photo, pet), { type: blob.type || 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${pet.name} \u2014 a kept moment`,
+          text: `${pet.name}, ${photo.dateLabel || fmtDate(photo.at)}`,
+        });
+        return;
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  savePhotoPicture(ctx, photo, true);
+}
+
+function savePhotoPicture(ctx, photo, afterShare) {
+  downloadPhoto(ctx, photo);
+  toast(afterShare
+    ? 'Sharing pictures is not available here, so the picture was saved instead.'
+    : 'Picture saved. Long-press it to keep it in your photos.',
+  { kind: 'good', ms: 4200 });
 }
 
 function fxAt(root, x, y, glyph, cls = 'fx-heart') {
@@ -2519,6 +2731,7 @@ const RECORD_SHAPE = `{
   "unlocks": ["toy-ball"],
   "contest": { "obedience": { "rank": 0, "xp": 0 } },
   "adventure": null | { "spotId", "moments": ["..."], "step": 0, "picks": [ { "momentId", "choiceId" } ] },
+  "photos": [ { "at": 0, "sceneId": "home", "image": "data:image/..." } ],
   "seasons": { "active": "autumn", "completed": [] },
   "times": { "createdAt": 0, "clockOffsetMs": 0 },
   "flags": { "demo": false, "seeded": false }
@@ -2533,6 +2746,7 @@ export function petProfileScreen(ctx) {
   const bond = E.bondSummary(pet);
   const tricks = Object.entries(pet.tricks || {});
   const memSummary = E.memorySummary(pet);
+  const album = E.photoAlbum(pet);
   return {
     title: pet.name,
     sub: `${KINDS[pet.kind].label} \u00b7 ${breed.name} \u00b7 ${STAGES[pet.stage].label}`,
@@ -2627,6 +2841,16 @@ export function petProfileScreen(ctx) {
         </div>` : '<div class="tiny faint">Unlock accessories by playing. They will appear here.</div>'}
       </div>
 
+      <div class="section-title">Album <small>${album.length} photograph${album.length === 1 ? '' : 's'}</small></div>
+      <div class="card pad">
+        ${album.length ? `<div class="photo-grid">
+          ${album.map((ph) => `<button class="photo-thumb" data-album-photo="${esc(ph.id)}" aria-label="Photograph from ${esc(fmtDate(ph.at))}">
+            <img src="${esc(ph.image)}" alt="">
+          </button>`).join('')}
+        </div>
+        <div class="tiny faint" style="margin-top:8px">${album.length >= E.PHOTO_ALBUM_MAX ? `The album keeps the ${E.PHOTO_ALBUM_MAX} most recent photographs.` : 'Tap a photograph to see it, share it or save it as a picture.'}</div>` : '<div class="tiny faint">No photographs yet. The camera button is on the home screen, in the row under the room.</div>'}
+      </div>
+
       <div class="section-title">The record</div>
       <div class="row" style="gap:8px">
         <button class="btn btn--ghost grow" id="prof-export">${icon('download')} Export</button>
@@ -2643,6 +2867,10 @@ export function petProfileScreen(ctx) {
       }));
       root.querySelector('#prof-export')?.addEventListener('click', () => openExportSheet(ctx));
       root.querySelector('#prof-cross')?.addEventListener('click', () => ctx.go('link'));
+      root.querySelectorAll('[data-album-photo]').forEach((b) => b.addEventListener('click', () => {
+        const ph = album.find((p) => p.id === b.dataset.albumPhoto);
+        if (ph) openPhotoSheet(ctx, ph, false);
+      }));
       root.querySelector('#prof-remove')?.addEventListener('click', async () => {
         const ok = await confirmSheet({
           title: `Let go of ${pet.name}?`,

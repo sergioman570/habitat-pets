@@ -189,6 +189,7 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     adventure: null,
     adventuresDone: 0,
     walkLog: [],
+    photos: [],
     /* what this pet has learned about its caregiver, over time */
     memory: {
       names: { caregiver: owner.name || 'You', pet: name || 'the pet' },
@@ -1490,6 +1491,48 @@ export function bookState(pets, metBreeds = {}, encounters = {}) {
   });
 }
 
+/* ------------------------------------------------------------ the camera */
+
+export const PHOTO_ALBUM_MAX = 30;
+
+export function photoAlbum(pet) {
+  if (!pet) return [];
+  if (!Array.isArray(pet.photos)) pet.photos = [];
+  return pet.photos;
+}
+
+/* keep a picture in the album on this pet's record, newest first */
+export function addPhoto(pet, shot = {}) {
+  if (!pet) return null;
+  const image = typeof shot.image === 'string' ? shot.image : '';
+  if (!image || !/^data:image\//.test(image)) return null;
+  const album = photoAlbum(pet);
+  const entry = {
+    id: uid('photo'),
+    at: shot.at != null ? shot.at : petNow(pet),
+    image,
+    sceneId: shot.sceneId || (pet.home && pet.home.scene) || 'home',
+    sceneName: shot.sceneName || '',
+    phase: shot.phase || 'day',
+    dayPart: shot.dayPart || 'day',
+    mood: shot.mood || 'content',
+    stage: shot.stage || pet.stage,
+    dateLabel: shot.dateLabel || '',
+    width: shot.width || 480,
+    height: shot.height || 600,
+  };
+  album.unshift(entry);
+  if (album.length > PHOTO_ALBUM_MAX) album.length = PHOTO_ALBUM_MAX;
+  return entry;
+}
+
+export function removePhoto(pet, photoId) {
+  if (!pet || !Array.isArray(pet.photos)) return false;
+  const before = pet.photos.length;
+  pet.photos = pet.photos.filter((p) => p && p.id !== photoId);
+  return pet.photos.length !== before;
+}
+
 /* ------------------------------------------------------------ personality / bond text */
 
 export function bondSummary(pet) {
@@ -1799,6 +1842,13 @@ export function importPet(raw) {
   merged.crossings = Array.isArray(obj.crossings) ? obj.crossings.slice(0, 60) : base.crossings;
   merged.tricks = obj.tricks && typeof obj.tricks === 'object' ? obj.tricks : {};
   merged.training = {};
+  if (Array.isArray(obj.photos)) {
+    merged.photos = obj.photos
+      .filter((ph) => ph && typeof ph === 'object' && typeof ph.image === 'string' && /^data:image\//.test(ph.image))
+      .slice(0, PHOTO_ALBUM_MAX);
+  } else {
+    merged.photos = [];
+  }
   if (obj.training && typeof obj.training === 'object' && !Array.isArray(obj.training)) {
     for (const [k, v] of Object.entries(obj.training)) {
       if (!v || typeof v !== 'object') continue;

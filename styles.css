@@ -1551,6 +1551,69 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 .herbarium-empty svg { width: 34px; height: 34px; color: var(--sage); margin-bottom: 8px; }
 .herbarium-empty p { font-size: 13px; line-height: 1.55; margin: 0; }
 
+/* ---------- the camera and the album ---------- */
+.camera-flash {
+  position: fixed;
+  inset: 0;
+  background: #fffaf1;
+  z-index: 600;
+  pointer-events: none;
+  animation: camera-flash 380ms ease-out forwards;
+}
+@keyframes camera-flash {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.photo-card {
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.photo-print {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.photo-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+}
+.photo-name { font-family: var(--font-display); font-size: 20px; }
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.photo-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.photo-thumb {
+  position: relative;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--cream-deep);
+  padding: 0;
+  line-height: 0;
+  aspect-ratio: 4 / 5;
+}
+.photo-grid .photo-thumb { width: 100%; }
+.photo-strip .photo-thumb { width: 60px; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-thumb.is-on { border-color: var(--clay); box-shadow: 0 0 0 2px rgba(201, 107, 74, 0.25); }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }

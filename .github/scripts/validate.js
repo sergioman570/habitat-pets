@@ -386,7 +386,7 @@ async function main() {
     'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown',
     'trickNeed', 'trainingRecord', 'trickProgress', 'courseConditions',
     'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession',
-    'herbariumNote', 'makeEncounter', 'bookState'];
+    'herbariumNote', 'makeEncounter', 'bookState', 'photoAlbum', 'addPhoto', 'removePhoto'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -1220,6 +1220,93 @@ async function main() {
     fail('herbarium checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('herbarium: every meeting pressed in with where, how, who, what they were like and a note');
+
+  /* 27. the camera: a keepsake card of the real scene and pose, kept in the
+     album on the pet's record and ready to be shared as a picture */
+  try {
+    const shimPhoto = path.join(shimDir, 'photo_shim.mjs');
+    fs.writeFileSync(shimPhoto, `export * from '${SRC}/photo.js';\n`);
+    const photo = await import('file://' + shimPhoto);
+    if (!photo.photoCardSVG || typeof photo.photoCardSVG !== 'function') fail('photoCardSVG missing');
+    if (!photo.PHOTO_CARD || !photo.PHOTO_CARD.pixelWidth) fail('PHOTO_CARD missing');
+
+    const cameraRoster = engine.storeRoster('2026-09-09');
+    const camPet = engine.candidateToPet(cameraRoster[0], { name: 'Pip & Co', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(camPet);
+    const camBreed = BREEDS.find((b) => b.id === camPet.breed);
+
+    const card = photo.photoCardSVG(camBreed, camPet, {
+      sceneId: 'home', sceneName: 'Living Room', phase: 'night', dayPart: 'evening',
+      mood: 'happy', petX: 0.4, facing: 'left', dateLabel: 'Sep 9, 2026',
+    });
+    if (!card || card.indexOf('<svg') !== 0) fail('the photo card is not an svg');
+    if (card.indexOf('viewBox="0 0 400 500"') < 0) fail('the photo card should be a keepsake-shaped card');
+    if (card.indexOf('Pip &amp; Co') < 0) fail('the photo card should carry the pet name, escaped for xml');
+    if (card.indexOf('Sep 9, 2026') < 0) fail('the photo card should carry the day');
+    if (card.indexOf('Living Room') < 0) fail('the photo card should name the scene');
+    if (card.indexOf('evening') < 0) fail('the photo card should carry the part of the day');
+    if (card.indexOf('scale(-1 1)') < 0) fail('a pet facing left should be drawn facing left');
+    if (card.indexOf('NaN') >= 0 || card.indexOf('undefined') >= 0) fail('the photo card contains NaN or undefined');
+    if (card.indexOf('photoWindow') < 0) fail('the photo card should clip the scene to its window');
+
+    /* the scene and the pose are the real ones: night differs from day, a
+       sleeping pet differs from an awake one, a left-facing pet mirrors */
+    const dayCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'home', phase: 'day', dayPart: 'morning', dateLabel: 'Sep 9' });
+    const nightCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'home', phase: 'night', dayPart: 'night', dateLabel: 'Sep 9' });
+    if (dayCard === nightCard) fail('the photo card should reflect the real lighting of the room');
+    const awakeCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'garden', phase: 'day', sleeping: false, dateLabel: 'Sep 9' });
+    const asleepCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'garden', phase: 'day', sleeping: true, dateLabel: 'Sep 9' });
+    if (awakeCard === asleepCard) fail('a sleeping pose should look different in the photograph');
+    const rightCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'home', phase: 'day', facing: 'right', dateLabel: 'Sep 9' });
+    const leftCard = photo.photoCardSVG(camBreed, camPet, { sceneId: 'home', phase: 'day', facing: 'left', dateLabel: 'Sep 9' });
+    if (rightCard === leftCard) fail('facing left and facing right should not look the same');
+
+    /* every breed can be photographed without breaking the card */
+    for (const b of BREEDS) {
+      const p = engine.candidateToPet({ breedId: b.id, kind: b.kind, tier: b.tier, traits: b.traits.slice(0, 1), personality: b.personalities[0], coat: b.coat, seed: 7, quirk: 'sits oddly' }, { name: 'Test', owner: { id: 'o1', name: 'Sam' } });
+      const c = photo.photoCardSVG(b, p, { sceneId: 'home', phase: 'day', dayPart: 'day', dateLabel: 'today' });
+      if (!c || c.indexOf('<svg') !== 0) fail(`photo card failed for ${b.id}`);
+      if (c.indexOf('NaN') >= 0 || c.indexOf('undefined') >= 0) fail(`photo card for ${b.id} contains NaN/undefined`);
+    }
+
+    /* the album lives on the pet's record, newest first, and is capped */
+    if (typeof engine.PHOTO_ALBUM_MAX !== 'number' || engine.PHOTO_ALBUM_MAX < 1) fail('PHOTO_ALBUM_MAX missing');
+    if (!Array.isArray(camPet.photos) || camPet.photos.length !== 0) fail('a new pet should start with an empty album');
+    if (engine.addPhoto(camPet, { image: 'not-an-image' }) !== null) fail('a non-image should not go in the album');
+    const shot = engine.addPhoto(camPet, { image: 'data:image/jpeg;base64,AAAA', sceneId: 'home', sceneName: 'Living Room', phase: 'night', dayPart: 'evening', mood: 'happy', dateLabel: 'Sep 9, 2026' });
+    if (!shot || !shot.id || !shot.at) fail('addPhoto should return the kept photograph');
+    if (engine.photoAlbum(camPet).length !== 1) fail('the photograph should be in the album');
+    if (engine.photoAlbum(camPet)[0].image.indexOf('data:image/') !== 0) fail('the album should keep the picture data');
+    const second = engine.addPhoto(camPet, { image: 'data:image/png;base64,BBBB', sceneId: 'garden', dateLabel: 'Sep 10, 2026' });
+    if (engine.photoAlbum(camPet)[0].id !== second.id) fail('newer photographs should sit first');
+    if (!engine.photoAlbum(camPet)[1] || engine.photoAlbum(camPet)[1].id !== shot.id) fail('older photographs should stay in the album');
+
+    for (let i = 0; i < engine.PHOTO_ALBUM_MAX + 5; i++) {
+      engine.addPhoto(camPet, { image: `data:image/png;base64,${'C'.repeat(8)}${i}`, dateLabel: 'Sep 11, 2026' });
+    }
+    if (engine.photoAlbum(camPet).length !== engine.PHOTO_ALBUM_MAX) fail(`the album should keep ${engine.PHOTO_ALBUM_MAX} photographs at most`);
+    if (engine.photoAlbum(camPet)[0].image.indexOf('C'.repeat(8) + String(engine.PHOTO_ALBUM_MAX + 4)) < 0) fail('the newest photograph should be kept when the album is full');
+
+    if (!engine.removePhoto(camPet, engine.photoAlbum(camPet)[0].id)) fail('removePhoto should remove a photograph');
+    if (engine.removePhoto(camPet, 'nope') !== false) fail('removePhoto should report when nothing matched');
+
+    /* the album travels with the record */
+    const camBack = engine.importPet(engine.exportString(camPet));
+    if (!camBack.ok) fail('a pet with photographs failed to import');
+    else {
+      if (!Array.isArray(camBack.pet.photos) || camBack.pet.photos.length !== engine.photoAlbum(camPet).length) fail('the album was lost on export/import');
+      if (camBack.pet.photos.length && camBack.pet.photos[0].image.indexOf('data:image/') !== 0) fail('imported photographs should keep their pictures');
+    }
+    const badImport = engine.importPet(JSON.stringify({
+      format: 'habitat.pet', version: 1, name: 'Bad', breed: camPet.breed, kind: camPet.kind,
+      photos: [{ image: 'nope' }, { image: 'data:image/png;base64,OK', id: 'p1' }, null],
+    }));
+    if (!badImport.ok) fail('a record with stray photo entries failed to import');
+    else if (badImport.pet.photos.length !== 1) fail('only real photographs should survive an import');
+  } catch (e) {
+    fail('camera checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('camera: the scene and pose become a keepsake card, kept in the album on the record');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
