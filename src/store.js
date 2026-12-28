@@ -82,6 +82,7 @@ function migrate(s) {
   for (const a of out.accounts) {
     a.pets = Array.isArray(a.pets) ? a.pets : [];
     a.met = a.met || {};
+    a.encounters = a.encounters && typeof a.encounters === 'object' ? a.encounters : {};
   }
   return out;
 }
@@ -94,6 +95,7 @@ function ensureOwnerAccount() {
       createdAt: Date.now() - 1000 * 60 * 60 * 24 * 120,
       pets: [],
       met: {},
+      encounters: {},
       seeds: { seeded: true },
     });
     save();
@@ -152,6 +154,7 @@ export function signUp({ name, handle, password }) {
     createdAt: Date.now(),
     pets: [],
     met: {},
+    encounters: {},
     passwordHint: password ? String(password).slice(0, 1) + '\u2026' : null,
     localOnly: true,
     notes: 'Local account on this device.',
@@ -225,6 +228,36 @@ export function metMap(account = currentAccount()) {
   return (account && account.met) || {};
 }
 
+/* ---------------------------------------------------------------- herbarium encounters */
+/* Every meeting is pressed into the account's book under its breed: when,
+   where and how it happened, who it was, what they were like, and a note
+   the household made about them. */
+
+export function recordEncounter(breedId, entry, account = currentAccount()) {
+  if (!account || !breedId || !entry) return null;
+  if (!account.encounters || typeof account.encounters !== 'object') account.encounters = {};
+  const list = Array.isArray(account.encounters[breedId]) ? account.encounters[breedId] : [];
+  const rec = { ...entry, breedId };
+  if (!rec.id) rec.id = `enc_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  if (!rec.at) rec.at = Date.now();
+  list.push(rec);
+  account.encounters[breedId] = list.slice(-40);
+  save();
+  return rec;
+}
+
+export function encountersMap(account = currentAccount()) {
+  return (account && account.encounters && typeof account.encounters === 'object') ? account.encounters : {};
+}
+
+export function hasEncounter(breedId, match, account = currentAccount()) {
+  const list = encountersMap(account)[breedId];
+  if (!Array.isArray(list)) return false;
+  const keys = Object.keys(match || {});
+  if (!keys.length) return false;
+  return list.some((e) => keys.every((k) => e[k] === match[k]));
+}
+
 /* ---------------------------------------------------------------- settings */
 
 export function settings() { return state.settings; }
@@ -251,6 +284,7 @@ export function exportAccount(account = currentAccount()) {
     account: {
       id: account.id, name: account.name, handle: account.handle, role: account.role,
       tier: account.tier, createdAt: account.createdAt, met: account.met || {},
+      encounters: account.encounters || {},
     },
     pets: (account.pets || []).map((p) => {
       const { care, ...rest } = p;
@@ -278,7 +312,7 @@ export function importBackup(text) {
       return { ok: true };
     }
     if (obj.format === 'habitat.account' && obj.account) {
-      const acc = { ...obj.account, pets: obj.pets || [], met: obj.account.met || {} };
+      const acc = { ...obj.account, pets: obj.pets || [], met: obj.account.met || {}, encounters: obj.account.encounters || {} };
       const i = state.accounts.findIndex((a) => a.id === acc.id);
       if (i >= 0) state.accounts[i] = acc; else state.accounts.push(acc);
       state.session = acc.id;

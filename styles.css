@@ -1477,6 +1477,80 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 }
 .advpath__choice { font-size: 13px; font-weight: 700; color: var(--clay-deep); margin: 3px 0; }
 
+/* ---------- the herbarium: a diary of meetings ---------- */
+.bookslot__s { font-size: 9.5px; color: var(--ink-faint); margin-top: 2px; line-height: 1.2; }
+.herbarium-specimen { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.herbarium-specimen__art {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  background: var(--cream-deep);
+  box-shadow: inset 0 0 0 1px rgba(58, 50, 40, 0.06), var(--shadow-sm);
+}
+.herbarium-specimen__art svg { width: 78%; height: auto; }
+.herbarium-label {
+  text-align: center;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.herbarium-label__n { font-family: var(--font-display); font-size: 20px; }
+.herbarium-blurb { line-height: 1.6; margin: 4px 2px 10px; color: var(--ink-soft); }
+.herbarium-swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 2px; }
+.herbarium-swatches--sm { margin: 8px 0 0; }
+.herbarium-swatch {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 1px solid rgba(58, 50, 40, 0.18);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.35);
+}
+.herbarium-note {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: rgba(139, 123, 184, 0.08);
+  border-left: 3px solid rgba(139, 123, 184, 0.55);
+}
+.herbarium-note__by {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.herbarium-note__t { font-family: var(--font-display); font-size: 15px; line-height: 1.45; margin-top: 2px; }
+.encounter {
+  padding: 11px 12px;
+  border-radius: var(--r-md);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.encounter.is-yours { border-color: rgba(125, 154, 107, 0.45); }
+.encounter__head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.encounter__av {
+  width: 46px; height: 46px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.encounter__av svg { width: 58px; height: 58px; }
+.encounter__who { font-weight: 700; font-size: 14px; line-height: 1.25; }
+.encounter__row { display: flex; gap: 8px; padding: 3px 0; line-height: 1.45; }
+.encounter__row .tiny.faint { flex: 0 0 78px; }
+.encounter__row .tiny:last-child { flex: 1; color: var(--ink-soft); }
+.herbarium-empty { text-align: center; padding: 22px 10px; color: var(--ink-faint); }
+.herbarium-empty svg { width: 34px; height: 34px; color: var(--sage); margin-bottom: 8px; }
+.herbarium-empty p { font-size: 13px; line-height: 1.55; margin: 0; }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }

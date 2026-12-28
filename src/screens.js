@@ -1251,6 +1251,12 @@ function openAdoptSheet(cand, ctx) {
   const breed = breedById(cand.breedId);
   const p = PERSONALITIES[cand.personality];
   const stage = 'newborn';
+  /* meeting an individual is worth pressing into the herbarium, even if they
+     do not come home today */
+  if (ctx.account && !S.hasEncounter(cand.breedId, { candidateId: cand.candidateId, how: 'met' }, ctx.account)) {
+    const enc = E.makeEncounter({ breedId: cand.breedId, how: 'met', candidate: cand, others: ctx.pets });
+    if (enc) S.recordEncounter(cand.breedId, enc, ctx.account);
+  }
   openSheet({
     title: `Meet a ${breed.name}`,
     sub: `${esc(breed.blurb)}`,
@@ -1295,8 +1301,11 @@ function openAdoptSheet(cand, ctx) {
 
 function doAdopt(cand, name, ctx) {
   const pet = E.candidateToPet(cand, { name, owner: { id: ctx.account.id, name: ctx.account.name } });
+  const others = (ctx.pets || []).slice();
   ctx.addPet(pet);
   S.markMet(cand.breedId, ctx.account);
+  const adoptedEncounter = E.makeEncounter({ breedId: pet.breed, how: 'adopted', pet, name, others });
+  if (adoptedEncounter) S.recordEncounter(pet.breed, adoptedEncounter, ctx.account);
   closeSheet();
   sfx('ribbon');
   confetti(22);
@@ -1973,57 +1982,129 @@ function startWalk(ctx, route) {
   });
 }
 
-/* ---------------------------------------------------------------- BOOK */
+/* ---------------------------------------------------------------- BOOK (the herbarium) */
 
 export function bookScreen(ctx) {
   const { account, pets } = ctx;
-  const book = E.bookState(pets, S.metMap(account));
+  const book = E.bookState(pets, S.metMap(account), S.encountersMap(account));
   const seen = book.filter((b) => b.seen).length;
+  const pressed = book.reduce((a, b) => a + b.encounters.length, 0);
   const byKind = { dog: [], cat: [], monkey: [] };
   book.forEach((b) => byKind[b.breed.kind].push(b));
 
   return {
-    title: 'The collection book',
-    sub: `${seen} of ${BREEDS.length} breeds met`,
+    title: 'The herbarium',
+    sub: `${seen} of ${BREEDS.length} breeds met \u00b7 ${pressed} meeting${pressed === 1 ? '' : 's'} pressed`,
     html: `
       <div class="card pad" style="margin-bottom:14px">
         <div class="row row--between" style="margin-bottom:8px">
-          <div style="font-weight:700;font-size:14px">Breeds met or adopted</div>
+          <div style="font-weight:700;font-size:14px">A diary of meetings, not a checklist</div>
           <div class="tiny faint mono">${seen}/${BREEDS.length}</div>
         </div>
         <div class="meter__track" style="height:8px"><div class="meter__fill" style="width:${(seen / BREEDS.length) * 100}%;background:linear-gradient(90deg,var(--sage),var(--sun))"></div></div>
+        <div class="tiny faint" style="margin-top:10px;line-height:1.6">Every breed is a page. Every meeting is pressed into it: where you were, how it happened, who that individual was, what they were like, and what the household made of them.</div>
       </div>
       ${Object.entries(byKind).map(([kind, list]) => `
         <div class="section-title">${esc(KINDS[kind].plural)} <small>${list.filter((b) => b.seen).length}/${list.length}</small></div>
         <div class="bookgrid">
-          ${list.map((b) => `<button class="bookslot ${b.seen ? '' : 'is-unmet'}" data-breed="${b.breed.id}">
-            ${b.adopted ? '<span class="bookslot__mark">yours</span>' : b.seen ? '<span class="bookslot__mark bookslot__mark--met">met</span>' : ''}
-            <div class="bookslot__av" style="background:${b.seen ? mix(b.breed.coat.base, '#f7ecd8', 0.86) : 'transparent'}">${petHeadSVG(b.breed, { stageId: 'adult' })}</div>
-            <div class="bookslot__n">${b.seen ? esc(b.breed.name) : '???'}</div>
-          </button>`).join('')}
+          ${list.map((b) => {
+            const first = b.encounters[0];
+            const coat = first && first.coat ? { ...b.breed.coat, ...first.coat } : b.breed.coat;
+            const specimen = first && first.coat ? { ...b.breed, coat } : b.breed;
+            const sub = b.seen
+              ? (b.encounters.length ? `${b.encounters.length} meeting${b.encounters.length === 1 ? '' : 's'}` : 'met before the diary')
+              : '';
+            return `<button class="bookslot ${b.seen ? '' : 'is-unmet'}" data-breed="${b.breed.id}">
+              ${b.adopted ? '<span class="bookslot__mark">yours</span>' : b.seen ? '<span class="bookslot__mark bookslot__mark--met">met</span>' : ''}
+              <div class="bookslot__av" style="background:${b.seen ? mix(coat.base, '#f7ecd8', 0.86) : 'transparent'}">${petHeadSVG(specimen, { stageId: 'adult' })}</div>
+              <div class="bookslot__n">${b.seen ? esc(b.breed.name) : '???'}</div>
+              ${sub ? `<div class="bookslot__s">${esc(sub)}</div>` : ''}
+            </button>`;
+          }).join('')}
         </div>`).join('')}
     `,
     mount: (root) => {
       root.querySelectorAll('[data-breed]').forEach((b) => b.addEventListener('click', () => {
         const breed = breedById(b.dataset.breed);
         const entry = book.find((x) => x.breed.id === breed.id);
-        openSheet({
-          title: entry.seen ? breed.name : 'Not met yet',
-          sub: entry.seen ? KINDS[breed.kind].label : 'Visit the pet store to meet this one.',
-          body: entry.seen ? `
-            <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:12px">
-              <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:84%">${petSVG(breed, { stageId: 'adult', mood: 'happy' })}</div></div>
-            </div>
-            <div class="tiny" style="line-height:1.55">${esc(breed.blurb)}</div>
-            <dl class="kv" style="margin-top:12px">
-              <dt>Tier</dt><dd>${breed.tier === 'paid' ? 'Rare' : 'Open to all'}</dd>
-              <dt>Adopted</dt><dd>${entry.adopted}</dd>
-              <dt>Personalities</dt><dd>${breed.personalities.map((p) => esc(PERSONALITIES[p].label)).join(', ')}</dd>
-            </dl>` : `<div class="empty">${icon('search')}<p>You have not met this breed yet.</p></div>`,
-        });
+        openHerbariumPage(breed, entry);
       }));
     },
   };
+}
+
+/* one pressed meeting: who, where, how, what they were like and the note */
+function encounterCard(breed, enc) {
+  const p = enc.personality ? PERSONALITIES[enc.personality] : null;
+  const coat = enc.coat ? { ...breed.coat, ...enc.coat } : breed.coat;
+  const specimen = enc.coat ? { ...breed, coat } : breed;
+  const traits = (enc.traits || []).map((t) => TRAITS[t]?.label || t).filter(Boolean);
+  const like = [];
+  if (p) like.push(`${p.label} \u2014 ${p.line}`);
+  if (traits.length) like.push(`Traits: ${traits.join(', ')}.`);
+  if (enc.quirk) like.push(`The one who ${enc.quirk}.`);
+  const note = enc.note;
+  const noteBy = note && note.text
+    ? (note.by ? `${note.by} wrote` : (note.role === 'met' ? 'A note from the one you met' : 'Their first note'))
+    : '';
+  return `<div class="encounter ${enc.adopted ? 'is-yours' : ''}">
+    <div class="encounter__head">
+      <div class="encounter__av" style="background:${mix(coat.base, '#f7ecd8', 0.86)}">${petHeadSVG(specimen, { stageId: enc.stage || 'adult' })}</div>
+      <div class="grow">
+        <div class="encounter__who">${enc.name ? esc(enc.name) : `${esc(breed.name)}${p ? `, ${esc(p.label.toLowerCase())}` : ''}`}</div>
+        <div class="tiny faint">${esc(fmtDate(enc.at))}${enc.petId ? ' \u00b7 living with you' : ''}</div>
+      </div>
+      ${chip(enc.adopted ? 'came home' : 'met', enc.adopted ? 'sage' : 'sky')}
+    </div>
+    <div class="encounter__row"><span class="tiny faint">Where</span><span class="tiny">${esc(enc.where || 'Somewhere along the way')}</span></div>
+    <div class="encounter__row"><span class="tiny faint">How</span><span class="tiny">${esc(enc.howLabel || 'Met')}</span></div>
+    ${like.length ? `<div class="encounter__row"><span class="tiny faint">What they were like</span><span class="tiny">${esc(like.join(' '))}</span></div>` : ''}
+    ${enc.coat ? `<div class="herbarium-swatches herbarium-swatches--sm">${['base', 'belly', 'shade', 'ear'].map((k) => `<span class="herbarium-swatch" style="background:${esc(coat[k] || breed.coat[k])}"></span>`).join('')}</div>` : ''}
+    ${note && note.text ? `<div class="herbarium-note">
+      <div class="herbarium-note__by">${esc(noteBy)}</div>
+      <div class="herbarium-note__t">\u201c${esc(note.text)}\u201d</div>
+    </div>` : ''}
+  </div>`;
+}
+
+function openHerbariumPage(breed, entry) {
+  if (!entry || !entry.seen) {
+    openSheet({
+      title: 'An empty page',
+      sub: 'Visit the pet store to meet this one.',
+      body: `<div class="herbarium-empty">${icon('leaf')}<p>A pressed leaf and a blank label. Nobody of this breed has crossed your path yet.</p></div>`,
+    });
+    return;
+  }
+  const encounters = entry.encounters || [];
+  const first = encounters[0] || null;
+  const coat = first && first.coat ? { ...breed.coat, ...first.coat } : breed.coat;
+  const specimen = first && first.coat ? { ...breed, coat } : breed;
+  const meta = [];
+  if (entry.adopted > 0) meta.push(`${entry.adopted} living with you`);
+  if (encounters.length) meta.push(`${encounters.length} meeting${encounters.length === 1 ? '' : 's'} pressed`);
+  else if (entry.met > 0) meta.push(`met ${entry.met} time${entry.met === 1 ? '' : 's'} before the diary began`);
+  const entries = encounters.map((enc) => encounterCard(breed, enc)).join('');
+  openSheet({
+    title: breed.name,
+    sub: `${esc(KINDS[breed.kind].label)} \u00b7 ${meta.join(' \u00b7 ') || 'a page in the herbarium'}`,
+    body: `
+      <div class="herbarium-specimen">
+        <div class="herbarium-specimen__art" style="background:${mix(coat.base, '#f7ecd8', 0.86)}">${petSVG(specimen, { stageId: 'adult', mood: 'happy', label: breed.name })}</div>
+        <div class="herbarium-label">
+          <div class="herbarium-label__n">${esc(breed.name)}</div>
+          <div class="tiny faint">${esc(KINDS[breed.kind].label)} \u00b7 ${breed.tier === 'paid' ? 'Rare breed' : 'Open to all'}${entry.firstAt ? ` \u00b7 first pressed ${fmtDate(entry.firstAt)}` : ''}</div>
+        </div>
+      </div>
+      <div class="tiny herbarium-blurb">${esc(breed.blurb)}</div>
+      <div class="herbarium-swatches">
+        ${['base', 'belly', 'shade', 'ear'].map((k) => `<span class="herbarium-swatch" style="background:${esc(coat[k] || breed.coat[k])}"></span>`).join('')}
+        <span class="tiny faint">${first ? 'the colours of the first one you met' : 'the colours of the breed'}</span>
+      </div>
+      <div class="section-title" style="margin:16px 2px 8px">Meetings <small>${encounters.length}</small></div>
+      ${entries || `<div class="tiny faint" style="line-height:1.6">This page was started before the herbarium kept every meeting. You have met this breed ${entry.met} time${entry.met === 1 ? '' : 's'}.</div>`}
+    `,
+  });
 }
 
 /* ---------------------------------------------------------------- ACCOUNT */
@@ -2276,9 +2357,12 @@ function doImport(ctx, mode) {
     toast(`${esc(existing.name)} crossed back in.`, { kind: 'good' });
     ctx.selectPet(existing.id);
   } else {
+    const others = (ctx.pets || []).slice();
     S.completeCrossingIn(res.pet);
     ctx.addPet(res.pet);
     S.markMet(res.pet.breed, ctx.account);
+    const crossEncounter = E.makeEncounter({ breedId: res.pet.breed, how: 'crossed', pet: res.pet, name: res.pet.name, others });
+    if (crossEncounter) S.recordEncounter(res.pet.breed, crossEncounter, ctx.account);
     closeSheet();
     sfx('ribbon');
     toast(`${esc(res.pet.name)} arrived from Habitat.`, { kind: 'good' });
@@ -2694,7 +2778,10 @@ function mountNoPet(root, ctx) {
       stage: 'young',
       bond: 44,
     });
+    const others = (ctx.pets || []).slice();
     ctx.addPet(pet);
+    const seedEncounter = E.makeEncounter({ breedId: pet.breed, how: 'seeded', pet, name: pet.name, others });
+    if (seedEncounter) S.recordEncounter(pet.breed, seedEncounter, ctx.account);
     ctx.selectPet(pet.id);
     toast('Bramble is here. Seed pet, clearly labelled.', { kind: 'good' });
     ctx.go('home');

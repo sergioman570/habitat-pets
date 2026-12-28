@@ -1242,6 +1242,42 @@ export const TRAINING_TELLS = {
   ],
 };
 
+/* ---------- the herbarium: notes the pets make about the ones they meet ---------- */
+/* Each breed is a page and each meeting is pressed into it: where you met,
+   how, who they were, what they were like, and what the household made of them. */
+export const HERBARIUM = {
+  metResident: [
+    'You came home smelling of a {breed}. I have opinions. I am still deciding which one.',
+    'There is a {breed} on your sleeve. I sniffed it twice. Tell me about them.',
+    'A {breed}. Hm. I saw the look on your face when you came back in.',
+    'I do not know this {breed}. I look forward to having opinions about them.',
+    'You were gone a while and came back with {breed} on your coat. I will allow it.',
+  ],
+  metOwn: [
+    'I saw you stop at my row. I sat up a bit straighter. Did you notice?',
+    'You looked at me properly, not at the card. Most people do not.',
+    'I was the one not looking at the door. That was on purpose.',
+    'I have been waiting all morning for someone who looks like they have time.',
+    'You read my card all the way to the bottom. Nobody does that.',
+  ],
+  newResident: [
+    'I have sniffed them. They are staying. I have decided that is fine.',
+    'New one. Small. Smells of outside. I will show them where the bowls are.',
+    'They looked at my spot first. I am choosing to take that as respect.',
+    'I am going to sit with them until they stop being new.',
+    'There is another one now. The house is fuller and I do not hate it.',
+    'A {breed}, is it. I have met {breed}s before. I will be nice.',
+    'They were nervous at the door. I walked ahead of them so they would not be.',
+  ],
+  arrival: [
+    'First night. The floor is warm and someone is on the other side of the room.',
+    'I have checked the whole house. It is acceptable. I will stay.',
+    'New place. New people. One of them has already said my name.',
+    'I was unsure all the way here. Then the door opened and I forgot to be.',
+    'There is a lot to learn here. I have started with the good rug.',
+  ],
+};
+
 /* ---------- speech ---------- */
 /* Pet-voiced lines. Personality colours them, stage shapes them. */
 export const SPEECH = {

@@ -24,7 +24,7 @@ async function main() {
 
   const {
     BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
-    UNLOCKS, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, TRICKS, TRAINING_TELLS, GAMES, SPEECH, SEASONS, WALK_ROUTES,
+    UNLOCKS, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, TRICKS, TRAINING_TELLS, HERBARIUM, GAMES, SPEECH, SEASONS, WALK_ROUTES,
   } = roster;
 
   /* 1. every breed trait exists */
@@ -192,6 +192,13 @@ async function main() {
     else for (const s of v) if (typeof s !== 'string') fail(`speech ${k}: non-string entry`);
   }
   ok('speech buckets complete');
+
+  /* 11b. the herbarium has notes for every kind of meeting */
+  for (const [k, v] of Object.entries(HERBARIUM || {})) {
+    if (!Array.isArray(v) || !v.length) fail(`herbarium notes ${k}: empty or not an array`);
+    else for (const s of v) if (typeof s !== 'string' || s.length < 8) fail(`herbarium notes ${k}: weak entry`);
+  }
+  ok('herbarium note pools complete');
 
   /* 12. seasons: quest tracks used by the counter names in engine */
   const engineCounters = ['feeds', 'waters', 'brushes', 'washes', 'plays', 'pets', 'trains',
@@ -378,7 +385,8 @@ async function main() {
     'dayPartOfMinute', 'dayPart', 'dayPartLabel', 'isDisturbed', 'isQuietNight',
     'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown',
     'trickNeed', 'trainingRecord', 'trickProgress', 'courseConditions',
-    'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession'];
+    'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession',
+    'herbariumNote', 'makeEncounter', 'bookState'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -1115,6 +1123,103 @@ async function main() {
     fail('adventure choose-your-path checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('adventures: moments come back, choices shape finds and story');
+
+  /* 26. the herbarium: each breed page records where and how you met it, who
+     you met, what that individual was like, and notes the pets made about them */
+  try {
+    if (!engine.ENCOUNTER_KINDS || !engine.ENCOUNTER_KINDS.met) fail('encounter kinds missing');
+
+    const herbRoster = engine.storeRoster('2026-08-08');
+    const cand = herbRoster.find((c) => c.kind === 'dog') || herbRoster[0];
+    const breed = BREEDS.find((b) => b.id === cand.breedId);
+
+    /* a meeting in the store, with no pet at home yet: the note is theirs */
+    const soloMet = engine.makeEncounter({ breedId: cand.breedId, how: 'met', candidate: cand, at: 1000, random: () => 0.2 });
+    if (!soloMet) fail('makeEncounter returned nothing for a store meeting');
+    else {
+      if (soloMet.breedId !== cand.breedId) fail('encounter lost its breed');
+      if (!soloMet.howLabel || !soloMet.where) fail('encounter should record how and where');
+      if (soloMet.adopted) fail('a store meeting is not yet adopted');
+      if (soloMet.personality !== cand.personality) fail('encounter should keep the individual personality');
+      if (soloMet.quirk !== cand.quirk) fail('encounter should keep the quirk');
+      if (!soloMet.coat || soloMet.coat.base !== cand.coat.base) fail('encounter should keep the coat colours');
+      if (!Array.isArray(soloMet.traits) || soloMet.traits.length !== cand.traits.length) fail('encounter should keep the traits');
+      if (!soloMet.note || !soloMet.note.text) fail('a store meeting should have a note');
+      if (soloMet.note.by !== null) fail('a note with no household pet should be the met one, not attributed');
+      if (soloMet.note.text.includes('{breed}')) fail('a herbarium note left a placeholder unfilled');
+    }
+
+    /* a household that already has a pet: the note is the resident pet's */
+    const resident = engine.candidateToPet(herbRoster[3] || herbRoster[0], { name: 'Bramble', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(resident);
+    const withResident = engine.makeEncounter({ breedId: cand.breedId, how: 'met', candidate: cand, others: [resident], random: () => 0.2 });
+    if (!withResident || !withResident.note || withResident.note.by !== 'Bramble') fail('a household note should be attributed to the pet that made it');
+    if (!withResident.note.text || withResident.note.text.length < 8) fail('a household note should say something');
+    if (withResident.note.text.includes('{breed}')) fail('a household note left a placeholder unfilled');
+
+    /* adopting: the one who came home is named, marked as adopted, and noted */
+    const adopted = engine.candidateToPet(cand, { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    const adoptedEncounter = engine.makeEncounter({ breedId: adopted.breed, how: 'adopted', pet: adopted, name: adopted.name, others: [resident], random: () => 0.3 });
+    if (!adoptedEncounter || !adoptedEncounter.adopted) fail('an adoption encounter should be marked adopted');
+    if (adoptedEncounter.name !== 'Pip' || adoptedEncounter.petId !== adopted.id) fail('an adoption encounter should record who came home');
+    if (!adoptedEncounter.note || adoptedEncounter.note.by !== 'Bramble') fail('the resident pet should get a note about the newcomer');
+    if (adoptedEncounter.personality !== adopted.personality || adoptedEncounter.quirk !== adopted.quirk) fail('an adoption encounter should remember what the new pet was like');
+    if (adoptedEncounter.howLabel === soloMet.howLabel) fail('adopted and met should read differently');
+
+    /* arriving alone: the first note belongs to the page */
+    const alone = engine.makeEncounter({ breedId: adopted.breed, how: 'imported', pet: adopted, name: adopted.name, others: [], random: () => 0.1 });
+    if (!alone || !alone.note || alone.note.by !== null) fail('a note with no household should belong to the page');
+    if (!['arrival', 'met'].includes(alone.note.role)) fail(`unexpected note role ${alone.note && alone.note.role}`);
+
+    /* every kind of arrival has words for how and where it happened */
+    for (const how of ['met', 'adopted', 'crossed', 'imported', 'seeded']) {
+      const e = engine.makeEncounter({ breedId: breed.id, how, pet: adopted, others: [], random: () => 0.2 });
+      if (!e || !e.howLabel || !e.where) fail(`encounter kind ${how} has no how/where`);
+    }
+    if (engine.makeEncounter({ breedId: 'not-a-breed', how: 'met' }) !== null) fail('an unknown breed should not make an encounter');
+
+    /* the book turns the account's meetings into pages, in diary order */
+    const accountLike = {
+      encounters: {
+        [breed.id]: [
+          engine.makeEncounter({ breedId: breed.id, how: 'met', candidate: cand, at: 2000, random: () => 0.2 }),
+          engine.makeEncounter({ breedId: breed.id, how: 'adopted', pet: adopted, name: adopted.name, others: [], at: 3000, random: () => 0.2 }),
+        ],
+      },
+    };
+    const book = engine.bookState([adopted], {}, accountLike.encounters);
+    const page = book.find((b) => b.breed.id === breed.id);
+    if (!page) fail('the book should have a page for every breed');
+    else {
+      if (page.encounters.length !== 2) fail(`the page should hold both meetings, got ${page.encounters.length}`);
+      if (!(page.encounters[0].at <= page.encounters[1].at)) fail('the diary should be in date order');
+      if (!page.seen) fail('a page with meetings should be seen');
+      if (page.adopted < 1) fail('the page should know one of them lives with you');
+      if (page.firstAt !== 2000) fail('the page should remember when you first met');
+      if (page.lastAt !== 3000) fail('the page should remember the last meeting');
+    }
+    const blankBook = engine.bookState([], {}, {});
+    if (blankBook.length !== BREEDS.length) fail('the book should always have all breed pages');
+    if (blankBook.some((p) => p.seen)) fail('a fresh book should have no seen pages');
+    const legacy = engine.bookState([], { [breed.id]: 2 }, {});
+    if (!legacy.find((b) => b.breed.id === breed.id).seen) fail('old met counts should still mark a page seen');
+
+    /* the account keeps the encounters, and remembers a meeting it already recorded */
+    const shimStore = path.join(shimDir, 'store_shim.mjs');
+    fs.writeFileSync(shimStore, `export * from '${SRC}/store.js';\n`);
+    const store = await import('file://' + shimStore);
+    const fakeAccount = { id: 'test_acc', name: 'Tester', handle: 'tester', pets: [], met: {}, encounters: {} };
+    const rec = store.recordEncounter(breed.id, soloMet, fakeAccount);
+    if (!rec || rec.breedId !== breed.id) fail('recordEncounter should store the meeting');
+    if (!store.hasEncounter(breed.id, { candidateId: cand.candidateId, how: 'met' }, fakeAccount)) fail('hasEncounter should find a recorded meeting');
+    if (store.hasEncounter(breed.id, { candidateId: 'other', how: 'met' }, fakeAccount)) fail('hasEncounter should not match a different meeting');
+    if (!Array.isArray(store.encountersMap(fakeAccount)[breed.id]) || store.encountersMap(fakeAccount)[breed.id].length !== 1) fail('encountersMap should return the stored list');
+    const accExport = store.exportAccount(fakeAccount);
+    if (!accExport || !accExport.account || !accExport.account.encounters) fail('an account export should carry the encounters');
+  } catch (e) {
+    fail('herbarium checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('herbarium: every meeting pressed in with where, how, who, what they were like and a note');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);

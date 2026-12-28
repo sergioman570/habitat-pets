@@ -8,7 +8,7 @@ import {
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
   RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
-  SCENES, SEASONS, TRICKS, SPEECH, WALK_ROUTES, GAMES, pick,
+  SCENES, SEASONS, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -1409,22 +1409,83 @@ export function claimSeasonQuests(pet) {
   return newly;
 }
 
+/* ------------------------------------------------------------ the herbarium */
+/* Each breed is a page; each meeting is pressed into it. The page remembers
+   where and how you met, who they were, what they were like, and a note the
+   household made about them at the time. */
+
+export const ENCOUNTER_KINDS = {
+  met: { how: 'Met on the pet store floor', where: 'Habitat pet store, the little room with the window' },
+  adopted: { how: 'Adopted and brought home', where: 'Habitat pet store, then the front door, then home' },
+  crossed: { how: 'Crossed in from Habitat', where: 'The crossing gate between Habitat and here' },
+  imported: { how: 'Came in as a record', where: 'A record carried in from somewhere else' },
+  seeded: { how: 'Seed pet from the demo account', where: 'The demo shelf on the owner account' },
+};
+
+/* a note the household (or the one you just met) made at the time */
+export function herbariumNote(how, breed, others = [], random = Math.random) {
+  const line = (arr) => String(pick(arr, random)).replace(/\{breed\}/g, breed ? breed.name : 'them');
+  const other = Array.isArray(others) && others.length
+    ? others[Math.floor(random() * others.length)]
+    : null;
+  if (how === 'met') {
+    if (other) return { by: other.name || 'Your pet', role: 'resident', text: line(HERBARIUM.metResident) };
+    return { by: null, role: 'met', text: line(HERBARIUM.metOwn) };
+  }
+  if (other) return { by: other.name || 'Your pet', role: 'resident', text: line(HERBARIUM.newResident) };
+  return { by: null, role: 'arrival', text: line(HERBARIUM.arrival) };
+}
+
+/* one diary entry: who, where, how, what they were like and the note */
+export function makeEncounter({ breedId, how = 'met', at, pet = null, candidate = null, name = null, others = [], random = Math.random } = {}) {
+  const breed = breedById(breedId);
+  if (!breed) return null;
+  const kind = ENCOUNTER_KINDS[how] || ENCOUNTER_KINDS.met;
+  const src = pet || candidate || {};
+  const coatSrc = src.coat || breed.coat;
+  return {
+    id: uid('enc'),
+    at: at != null ? at : now(),
+    breedId,
+    how: ENCOUNTER_KINDS[how] ? how : 'met',
+    howLabel: kind.how,
+    where: kind.where,
+    name: name || (pet && pet.name) || null,
+    petId: pet ? pet.id : null,
+    candidateId: candidate ? candidate.candidateId : null,
+    personality: src.personality || null,
+    traits: Array.isArray(src.traits) ? [...src.traits] : [],
+    quirk: src.quirk || null,
+    coat: { base: coatSrc.base, belly: coatSrc.belly, shade: coatSrc.shade, ear: coatSrc.ear },
+    stage: pet ? pet.stage : (candidate ? 'newborn' : null),
+    adopted: ['adopted', 'crossed', 'imported', 'seeded'].includes(how),
+    note: herbariumNote(how, breed, others, random),
+  };
+}
+
 /* ------------------------------------------------------------ book & collection */
 
-export function bookState(pets, metBreeds = {}) {
+export function bookState(pets, metBreeds = {}, encounters = {}) {
   const byBreed = new Map();
-  for (const p of pets) {
-    const rec = byBreed.get(p.breed) || { adopted: 0, met: 0 };
+  for (const p of pets || []) {
+    const rec = byBreed.get(p.breed) || { adopted: 0 };
     rec.adopted++;
     byBreed.set(p.breed, rec);
   }
   return BREEDS.map((b) => {
-    const rec = byBreed.get(b.id) || { adopted: 0, met: 0 };
+    const rec = byBreed.get(b.id) || { adopted: 0 };
+    const raw = encounters && encounters[b.id];
+    const list = Array.isArray(raw) ? raw.slice().sort((a, c) => (a.at || 0) - (c.at || 0)) : [];
+    const legacyMet = metBreeds[b.id] || 0;
     return {
       breed: b,
       adopted: rec.adopted,
-      met: metBreeds[b.id] || 0,
-      seen: rec.adopted > 0 || (metBreeds[b.id] || 0) > 0,
+      met: legacyMet,
+      encounters: list,
+      meetings: list.length,
+      seen: rec.adopted > 0 || legacyMet > 0 || list.length > 0,
+      firstAt: list.length ? (list[0].at || null) : null,
+      lastAt: list.length ? (list[list.length - 1].at || null) : null,
     };
   });
 }
