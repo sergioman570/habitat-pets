@@ -586,13 +586,25 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
 }
 
 /* ---------- fx bits ---------- */
-.fx-heart, .fx-spark, .fx-zzz, .fx-drop {
+.fx-heart, .fx-spark, .fx-zzz, .fx-drop, .fx-crumb, .fx-bubble {
   position: absolute;
   pointer-events: none;
   user-select: none;
   font-size: 18px;
   animation: float-up 1.5s ease-out forwards;
   z-index: 5;
+}
+.fx-crumb {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #c98f3a;
+  font-size: 0;
+}
+.fx-bubble {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #9fc4d6;
+  font-size: 0;
 }
 @keyframes float-up {
   0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
@@ -604,6 +616,88 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   0% { transform: scale(1) }
   40% { transform: scale(1.045, 0.96) }
   100% { transform: scale(1) }
+}
+
+/* each care action has its own short beat on the pet */
+.pet-wrap.is-act-feed .pet-body { animation: act-feed 640ms ease-in-out; }
+@keyframes act-feed {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(4px) rotate(3deg) scale(1.01, 0.98); }
+  45% { transform: translateY(5px) rotate(-2deg); }
+  65% { transform: translateY(3px) rotate(2deg); }
+  82% { transform: translateY(0) rotate(0deg); }
+}
+.pet-wrap.is-act-water .pet-body { animation: act-water 620ms ease-in-out; }
+@keyframes act-water {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(3px) rotate(-3deg); }
+  55% { transform: translateY(4px) rotate(-4deg) scale(1.01, 0.98); }
+  78% { transform: translateY(2px) rotate(2deg); }
+}
+.pet-wrap.is-act-brush .pet-body { animation: act-brush 720ms ease-in-out; }
+@keyframes act-brush {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-2px) rotate(-2deg); }
+  45% { transform: translateX(2px) rotate(2deg); }
+  70% { transform: translateX(-1.5px) rotate(-1.5deg); }
+}
+.pet-wrap.is-act-wash .pet-body { animation: act-wash 760ms ease-in-out; }
+@keyframes act-wash {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  15% { transform: rotate(-4deg) translateY(-1px); }
+  35% { transform: rotate(4deg) translateY(1px); }
+  55% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+  90% { transform: rotate(-1deg); }
+}
+.pet-wrap.is-act-play .pet-body { animation: act-play 700ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes act-play {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-8px) scale(0.98, 1.03); }
+  45% { transform: translateY(0) scale(1.03, 0.96); }
+  65% { transform: translateY(-5px) scale(0.99, 1.02); }
+  82% { transform: translateY(0) scale(1.01, 0.99); }
+}
+.pet-wrap.is-act-train .pet-body { animation: act-train 620ms ease-out; }
+@keyframes act-train {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-3px) scale(0.99, 1.02); }
+  55% { transform: translateY(0) scale(1.01, 0.99); }
+  75% { transform: translateY(-1.5px) scale(1); }
+}
+.pet-wrap.is-act-sleep .pet-body { animation: act-sleep 900ms ease-out; }
+@keyframes act-sleep {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(7px) scale(1.02, 0.94) rotate(-2deg); }
+  75% { transform: translateY(8px) scale(1.02, 0.93) rotate(-3deg); }
+  100% { transform: translateY(0) scale(1); }
+}
+.pet-wrap.is-act-lie .pet-body { animation: act-lie 900ms ease-out; }
+@keyframes act-lie {
+  0% { transform: translateY(0) scale(1, 1); }
+  55% { transform: translateY(10px) scale(1.03, 0.92) rotate(-3deg); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+.pet-wrap.is-act-getup .pet-body { animation: act-getup 640ms ease-out; }
+@keyframes act-getup {
+  0% { transform: translateY(3px) scale(1, 0.97); }
+  40% { transform: translateY(-4px) scale(0.97, 1.04); }
+  70% { transform: translateY(-1px) scale(1); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+.pet-wrap.is-act-winddown .pet-body { animation: act-winddown 1100ms ease-in-out; }
+@keyframes act-winddown {
+  0% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(6px) rotate(-2deg) scale(1.01, 0.97); }
+  70% { transform: translateY(2px) rotate(1deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+.pet-wrap.is-act-walk .pet-body { animation: act-walk 560ms ease-in-out; }
+@keyframes act-walk {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-3px) rotate(-2deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+  75% { transform: translateY(-3px) rotate(2deg); }
 }
 
 /* ---------- pet card / list ---------- */
@@ -1187,6 +1281,11 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   filter: drop-shadow(0 4px 6px rgba(40, 33, 25, 0.25));
 }
 .walk-pet svg { width: 100%; height: auto; }
+.walk-pet .pet-svg { animation: walk-bob 0.55s ease-in-out infinite; }
+@keyframes walk-bob {
+  0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+  50% { transform: translateY(-2.5px) rotate(0.8deg); }
+}
 .walk-say {
   position: absolute;
   left: 50%;
@@ -1646,4 +1745,9 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+html.is-reduced-motion *, html.is-reduced-motion *::before, html.is-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }

@@ -2,7 +2,7 @@
    Two hands-on games plus a training course. All canvas, all touch- and
    pointer-friendly, all sized to the container. */
 
-import { sfx } from './audio.js';
+import { sfx, haptic } from './audio.js';
 import { petSVG } from './art.js';
 
 /* ---------------------------------------------------------------- helpers */
@@ -118,6 +118,7 @@ export function mountFetch(wrap, opts = {}) {
     state.phase = 'flying';
     say('Go on, then!');
     sfx('throw');
+    haptic('soft');
     e.preventDefault();
   }
 
@@ -160,6 +161,7 @@ export function mountFetch(wrap, opts = {}) {
           b.vy = 0; b.vx = 0; b.flying = false;
           state.phase = 'chase';
           sfx('catch');
+          haptic('soft');
         }
       }
       return;
@@ -172,6 +174,7 @@ export function mountFetch(wrap, opts = {}) {
         state.catches++;
         state.score += 24;
         sfx('catch');
+        haptic('light');
         say(['Got it!', 'Brought it back!', 'Again, again!'][Math.min(2, state.catches - 1)] || 'Again!');
       }
       return;
@@ -439,12 +442,14 @@ export function mountFind(wrap, opts = {}) {
           state.found++;
           state.score += 40;
           sfx('right');
+          haptic('light');
           state.hud = ['Found it!', 'Good nose!', 'That was the one.'][state.round % 3];
           setTimeout(nextRound, 900);
         } else {
           state.cells[i].wrong = true;
           state.cells[i].wrongUntil = performance.now() + 500;
           sfx('wrong');
+          haptic('error');
           state.hud = 'Not there. Try again.';
           if (state.guesses >= state.maxGuess) {
             state.phase = 'found';
@@ -629,11 +634,11 @@ export function mountWeave(wrap, opts = {}) {
         o.passed = true;
         const myLane = Math.floor(state.lane * LANES);
         if (o.type === 'pole') {
-          if (o.lane === myLane) { state.hit++; state.score = Math.max(0, state.score - 8); sfx('wrong'); }
+          if (o.lane === myLane) { state.hit++; state.score = Math.max(0, state.score - 8); sfx('wrong'); haptic('error'); }
           else { state.cleared++; state.score += 12; sfx('tap'); }
         } else {
           if (o.gap === myLane) { state.cleared++; state.score += 16; sfx('tap'); }
-          else { state.hit++; state.score = Math.max(0, state.score - 6); sfx('wrong'); }
+          else { state.hit++; state.score = Math.max(0, state.score - 6); sfx('wrong'); haptic('error'); }
         }
       }
     }

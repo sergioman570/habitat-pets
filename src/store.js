@@ -336,6 +336,13 @@ export function hasEncounter(breedId, match, account = currentAccount()) {
 
 export function settings() { return state.settings; }
 
+/* reduced motion: the in-app switch or the device setting, either one */
+export function motionReduced() {
+  if (state.settings && state.settings.reducedMotion) return true;
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  try { return !!window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+}
+
 export function setSetting(key, value) {
   state.settings[key] = value;
   save(true);

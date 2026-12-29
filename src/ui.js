@@ -2,6 +2,7 @@
 
 import { icon } from './icons.js';
 import { sfx, haptic } from './audio.js';
+import * as S from './store.js';
 
 export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -183,6 +184,7 @@ export function download(filename, text, type = 'application/json') {
 }
 
 export function confetti(n = 26) {
+  if (S.motionReduced()) return;
   const colors = ['#c96b4a', '#e8b04b', '#7d9a6b', '#7fa9c4', '#d98a92', '#8b7bb8'];
   for (let i = 0; i < n; i++) {
     const c = document.createElement('div');

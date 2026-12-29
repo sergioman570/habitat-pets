@@ -1579,6 +1579,106 @@ async function main() {
   }
   ok('owner demo labelled with its access, crossing seam switchable in one place with a preview and diff');
 
+  /* 30. motion, sound and haptics: every care action has its own beat and
+     voice, the synth is tuned soft, haptics have patterns, and reduced
+     motion is respected in CSS and in the scripts */
+  try {
+    const audioSrc = read('audio.js');
+    const cssSrc30 = read('styles.css');
+    const screensSrc30 = read('screens.js');
+    const appSrc30 = read('app.js');
+    const uiSrc30 = read('ui.js');
+
+    /* the synth is tuned: no square waves, a low-pass roll-off, a compressor
+       and a ceiling on tone frequencies */
+    if (/type:\s*'square'/.test(audioSrc)) fail('the synth should not use a square wave');
+    if (!/type = 'lowpass'/.test(audioSrc)) fail('the master chain should roll off the top end with a low-pass filter');
+    if (!audioSrc.includes('createDynamicsCompressor')) fail('the master chain should smooth peaks with a compressor');
+    if (!audioSrc.includes('MAX_TONE_HZ')) fail('tone frequencies should be capped');
+
+    const soundsBlock = audioSrc.slice(audioSrc.indexOf('const SOUNDS = {'), audioSrc.indexOf('export function sfx'));
+    const soundNames = new Set([...soundsBlock.matchAll(/^\s{2}([a-zA-Z0-9_]+):\s*\(\)/gm)].map((m) => m[1]));
+    const careSounds = ['pet', 'feed', 'water', 'brush', 'wash', 'play', 'train', 'sleep', 'lie', 'getup', 'winddown', 'walk', 'shutter'];
+    for (const s of careSounds) if (!soundNames.has(s)) fail(`care action sound "${s}" is missing`);
+    if (!soundNames.has('care')) fail('the post-play sound "care" is missing');
+
+    /* every sfx name used anywhere in the app has a sound behind it */
+    const usedSfx = new Set();
+    const usedHaptic = new Set();
+    const literalNames = (src, call, into) => {
+      for (const m of src.matchAll(new RegExp(`${call}\\(([^)]*)\\)`, 'g'))) {
+        const arg = m[1];
+        const re = /'([a-zA-Z0-9_]+)'/g;
+        let q;
+        while ((q = re.exec(arg))) {
+          const before = arg.slice(Math.max(0, q.index - 6), q.index);
+          if (/(===|!==|==|!=)\s*$/.test(before)) continue; // a compared value, not a sound name
+          into.add(q[1]);
+        }
+      }
+    };
+    for (const f of files) {
+      if (f === 'audio.js') continue;
+      const src = read(f);
+      literalNames(src, 'sfx', usedSfx);
+      literalNames(src, 'haptic', usedHaptic);
+    }
+    for (const name of usedSfx) if (!soundNames.has(name)) fail(`sfx "${name}" is used but has no sound`);
+    if (usedSfx.size < 10) fail('the app should call its own named sounds');
+
+    /* haptics: a pattern for every kind, used through the Vibration API */
+    const hapticBlock = audioSrc.slice(audioSrc.indexOf('const HAPTIC_PATTERNS = {'), audioSrc.indexOf('export function haptic'));
+    const hapticNames = new Set([...hapticBlock.matchAll(/^\s{2}([a-zA-Z0-9_]+):\s*\[/gm)].map((m) => m[1]));
+    for (const k of ['soft', 'light', 'medium', 'heavy', 'success', 'pop', 'error']) {
+      if (!hapticNames.has(k)) fail(`haptic pattern "${k}" is missing`);
+    }
+    for (const name of usedHaptic) if (!hapticNames.has(name)) fail(`haptic "${name}" is used but has no pattern`);
+    if (!audioSrc.includes('navigator.vibrate')) fail('haptics should use the Vibration API where supported');
+    if (usedHaptic.size < 4) fail('the app should use haptic feedback on care and results');
+
+    /* every care action has its own animation beat and CSS keyframes */
+    const beatsBlock = screensSrc30.slice(screensSrc30.indexOf('const CARE_BEATS = {'), screensSrc30.indexOf('export function playCareBeat'));
+    const beats = [...beatsBlock.matchAll(/^\s{2}([a-z]+): \{ cls: 'is-act-([a-z]+)'/gm)].map((m) => ({ kind: m[1], cls: m[2] }));
+    const beatKinds = new Set(beats.map((b) => b.kind));
+    for (const kind of ['feed', 'water', 'brush', 'wash', 'play', 'train', 'sleep', 'lie', 'getup', 'winddown', 'walk']) {
+      if (!beatKinds.has(kind)) fail(`care action ${kind} has no animation beat`);
+    }
+    for (const b of beats) {
+      if (!cssSrc30.includes(`.pet-wrap.is-act-${b.cls}`)) fail(`care action beat ${b.cls} has no CSS rule`);
+      if (!cssSrc30.includes(`@keyframes act-${b.cls}`)) fail(`care action beat ${b.cls} has no keyframes`);
+    }
+    const beatCalls = (screensSrc30.match(/playCareBeat\(/g) || []).length;
+    if (beatCalls < 8) fail(`care actions should call playCareBeat (found ${beatCalls} references)`);
+    if (!cssSrc30.includes('.fx-crumb') || !cssSrc30.includes('.fx-bubble')) fail('care particles for feeding and washing are missing');
+    if (!cssSrc30.includes('@keyframes walk-bob')) fail('the walking pet should have its own step animation');
+
+    /* reduced motion: the device setting and the in-app switch both apply */
+    if (!cssSrc30.includes('html.is-reduced-motion')) fail('the reduced-motion class should pause animations in CSS');
+    if (!cssSrc30.includes('prefers-reduced-motion: reduce')) fail('the device reduced-motion setting should be respected in CSS');
+    if (!screensSrc30.includes('S.motionReduced()')) fail('screens should respect reduced motion');
+    if (!uiSrc30.includes('S.motionReduced()')) fail('confetti should respect reduced motion');
+    if (!appSrc30.includes('is-reduced-motion')) fail('the app should mirror reduced motion onto the page');
+    if (!screensSrc30.includes("toggleRow('reducedMotion'")) fail('settings should offer the reduce motion switch');
+
+    const shimStore30 = path.join(shimDir, 'store_motion_shim.mjs');
+    fs.writeFileSync(shimStore30, `export * from '${SRC}/store.js';\n`);
+    const store30 = await import('file://' + shimStore30);
+    if (typeof store30.motionReduced !== 'function') fail('store.motionReduced missing');
+    else if (typeof store30.motionReduced() !== 'boolean') fail('motionReduced should return a boolean');
+
+    const shimAudio30 = path.join(shimDir, 'audio_shim.mjs');
+    fs.writeFileSync(shimAudio30, `export * from '${SRC}/audio.js';\n`);
+    const audio30 = await import('file://' + shimAudio30);
+    for (const fn of ['sfx', 'haptic', 'setMuted', 'isMuted', 'unlock']) {
+      if (typeof audio30[fn] !== 'function') fail(`audio.${fn} missing`);
+    }
+    audio30.sfx('tap');
+    audio30.haptic('light');
+  } catch (e) {
+    fail('motion, sound and haptics checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('motion, sound and haptics: tuned synth, a sound and beat per care action, haptics and reduced motion');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

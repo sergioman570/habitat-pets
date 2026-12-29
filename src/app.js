@@ -6,7 +6,7 @@ import { sceneSVG, clockPhase } from './scenes.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, confetti, timeAgo,
 } from './ui.js';
-import { sfx, setMuted, unlock as unlockAudio } from './audio.js';
+import { sfx, setMuted, unlock as unlockAudio, haptic } from './audio.js';
 import * as E from './engine.js';
 import * as S from './store.js';
 import { MINIGAME_MOUNTERS } from './minigames.js';
@@ -16,7 +16,7 @@ import {
 import {
   homeScreen, storeScreen, contestsScreen, adventuresScreen, bookScreen,
   accountScreen, settingsScreen, signInScreen, petProfileScreen, crossingScreen,
-  unlocksScreen, journalScreen, openExportSheet, openImportSheet, petAvatar, openTrainSheet,
+  unlocksScreen, journalScreen, openExportSheet, openImportSheet, petAvatar, openTrainSheet, playCareBeat,
 } from './screens.js';
 
 /* ---------------------------------------------------------------- state */
@@ -73,6 +73,9 @@ function boot() {
   }
 
   applySound();
+  applyMotion();
+  const motionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (motionMQ && motionMQ.addEventListener) motionMQ.addEventListener('change', applyMotion);
   if (!app.account) {
     app.route = 'signin';
   }
@@ -95,6 +98,14 @@ function applySound() {
   setMuted(!s.sound);
 }
 
+/* the reduced-motion class mirrors the in-app switch and the device setting,
+   so CSS animations, transitions and particles all step back together */
+function applyMotion() {
+  try {
+    document.documentElement.classList.toggle('is-reduced-motion', S.motionReduced());
+  } catch (e) {}
+}
+
 function refreshPets() {
   app.pets = S.accountPets(app.account);
 }
@@ -102,6 +113,7 @@ function refreshPets() {
 function reloadSession() {
   app.account = S.currentAccount();
   refreshPets();
+  applyMotion();
   app.petId = app.pets[0]?.id || null;
   if (!app.account) {
     app.route = 'signin';
@@ -159,6 +171,7 @@ function settleSeasonQuests(pet) {
     toast(`Season quest done: <b>${esc(q.title)}</b> \u2014 ${esc(q.reward)}.`, { kind: 'unlock', ms: 5200 });
   }
   sfx('quest');
+  haptic('success');
   return true;
 }
 
@@ -183,6 +196,7 @@ function onReturn() {
         <div class="tiny" style="line-height:1.6">${esc(pick(SPEECH.stageUp))}</div>`,
       });
       sfx('levelup');
+      haptic('success');
       confetti(20);
     }
   }
@@ -206,6 +220,7 @@ function onReturn() {
       if (u) toast(`Earned: <b>${esc(u.name)}</b>. ${esc(u.note)}`, { kind: 'unlock', ms: 5200 });
     }
     sfx('levelup');
+    haptic('success');
     S.savePet(pet, app.account);
   }
   if (settleSeasonQuests(pet)) S.savePet(pet, app.account);
@@ -297,6 +312,7 @@ function makeCtx() {
     selectPet: (id) => { app.petId = id; S.setUi({ lastPetId: id }); },
     reloadSession,
     applySound,
+    applyMotion,
     startGame: (gameId, toyId) => startGame(gameId, toyId),
   };
 }
@@ -433,6 +449,8 @@ function startGame(gameId, toyId) {
   const pet = currentPet();
   if (!pet) return;
   const game = GAMES[gameId];
+  sfx('play');
+  haptic('light');
   const host = el(`<div class="game-host" style="position:fixed;inset:0;z-index:350;background:rgba(40,33,25,0.5);backdrop-filter:blur(4px);display:grid;place-items:end center" >
     <div class="game-sheet" style="width:100%;max-width:560px;background:var(--paper);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:var(--shadow-lg)">
       <div class="row row--between" style="margin-bottom:10px">
@@ -477,7 +495,7 @@ function showGameResult(result, gameId, toyId, pet) {
   const won = !!result.won;
   const res = E.carePlay(pet, { game: gameId, score: result.score || 0, won, toyId });
   S.savePet(pet, app.account);
-  if (won) { sfx('levelup'); confetti(16); } else sfx('care');
+  if (won) { sfx('levelup'); haptic('success'); confetti(16); } else { sfx('care'); haptic('soft'); }
 
   const overlay = el(`<div class="game-overlay">
     <div class="game-overlay__inner">
@@ -496,6 +514,7 @@ function showGameResult(result, gameId, toyId, pet) {
   overlay.querySelector('#game-done').addEventListener('click', () => {
     teardownGame();
     softRender();
+    playCareBeat('play', document.getElementById('main'));
   });
 }
 

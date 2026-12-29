@@ -317,9 +317,11 @@ function mountHome(root, ctx) {
       const pool = E.petSpeechLines(pet);
       bubbleIdx = (bubbleIdx + 1) % pool.length;
       const line = pool[bubbleIdx] || E.moodLine(pet);
-      bubble.style.animation = 'none';
-      void bubble.offsetWidth;
-      bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+      if (!S.motionReduced()) {
+        bubble.style.animation = 'none';
+        void bubble.offsetWidth;
+        bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+      }
       bubble.textContent = line;
     }, 16000);
   }
@@ -337,8 +339,9 @@ function mountHome(root, ctx) {
 
   root.querySelectorAll('[data-care]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      sfx('tap');
-      handleCare(btn.dataset.care, root, ctx);
+      const act = btn.dataset.care;
+      if (act === 'feed' || act === 'groom' || act === 'play' || act === 'train' || act === 'contest' || act === 'adventure') sfx('tap');
+      handleCare(act, root, ctx);
     });
   });
 
@@ -353,9 +356,11 @@ function mountHome(root, ctx) {
   root.querySelector('[data-act="photo"]')?.addEventListener('click', () => takePhoto(ctx));
   root.querySelector('[data-act="getup"]')?.addEventListener('click', () => {
     E.careGetUp(pet);
-    sfx('tap');
+    sfx('getup');
+    haptic('soft');
     ctx.save();
     ctx.rerenderSoft();
+    playCareBeat('getup', root);
   });
   root.querySelector('[data-act="winddown"]')?.addEventListener('click', () => {
     const res = E.careWindDown(pet);
@@ -367,11 +372,12 @@ function mountHome(root, ctx) {
       ctx.rerenderSoft();
       return;
     }
-    sfx('sleep');
+    sfx('winddown');
     haptic('light');
     petNotice(pet, pick(SPEECH.windDown), { mood: 'care' });
     ctx.save();
     ctx.rerenderSoft();
+    playCareBeat('winddown', root);
   });
   const stageEl = root.querySelector('#stage');
   if (stageEl && wrap) mountBrain(root, ctx, stageEl, wrap);
@@ -381,15 +387,20 @@ function toggleLie(root, ctx) {
   const { pet } = ctx;
   if (E.isCozy(pet)) {
     E.careGetUp(pet);
-    sfx('page');
+    sfx('getup');
+    haptic('soft');
+    ctx.save();
+    ctx.rerenderSoft();
+    playCareBeat('getup', root);
   } else {
     E.careLie(pet);
-    sfx('sleep');
+    sfx('lie');
     haptic('light');
     petNotice(pet, pick(SPEECH.cozy), { mood: 'care' });
+    ctx.save();
+    ctx.rerenderSoft();
+    playCareBeat('lie', root);
   }
-  ctx.save();
-  ctx.rerenderSoft();
 }
 
 /* ------------------------------------------------------------ the idle brain in the room */
@@ -422,6 +433,7 @@ function mountBrain(root, ctx, stage, wrap) {
   let lastPart = E.dayPart(pet);
   let lastPhase = phaseFor(pet);
   let lastDisturbed = E.isDisturbed(pet);
+  const reduceMotion = S.motionReduced();
 
   const step = (t) => {
     if (!document.body.contains(wrap) || !document.body.contains(stage)) return;
@@ -443,8 +455,10 @@ function mountBrain(root, ctx, stage, wrap) {
     }
 
     /* move the pet to its spot, never past the edges of the room */
-    const gap = Math.max(0, (stage.clientWidth - wrap.offsetWidth) / 2 - 4);
-    wrap.style.setProperty('--pet-x', `${Math.round((brain.x || 0) * gap)}px`);
+    if (!reduceMotion) {
+      const gap = Math.max(0, (stage.clientWidth - wrap.offsetWidth) / 2 - 4);
+      wrap.style.setProperty('--pet-x', `${Math.round((brain.x || 0) * gap)}px`);
+    }
     if (wrap.dataset.behaviour !== brain.state) wrap.dataset.behaviour = brain.state;
     const facing = brain.facing === 'left' ? 'left' : brain.facing === 'right' ? 'right' : 'front';
     if (wrap.dataset.facing !== facing) wrap.dataset.facing = facing;
@@ -453,15 +467,17 @@ function mountBrain(root, ctx, stage, wrap) {
       const line = B.behaviourLine(pet, res.entered);
       if (bubble && document.body.contains(bubble)) {
         bubble.textContent = line;
-        bubble.style.animation = 'none';
-        void bubble.offsetWidth;
-        bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+        if (!reduceMotion) {
+          bubble.style.animation = 'none';
+          void bubble.offsetWidth;
+          bubble.style.animation = 'bubble-in 380ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+        }
       }
       if (doing) doing.textContent = `${pet.name} is ${B.behaviourLabel(res.entered)}.`;
     }
 
     /* a small zzz that drifts off the pet while it dozes */
-    if (brain.state === 'doze' && t - lastZzz > 2400) {
+    if (brain.state === 'doze' && t - lastZzz > 2400 && !reduceMotion) {
       lastZzz = t;
       const sr = stage.getBoundingClientRect();
       const wr = wrap.getBoundingClientRect();
@@ -558,6 +574,7 @@ function svgToPhotoDataUrl(svg) {
 }
 
 function cameraFlash() {
+  if (S.motionReduced()) return;
   try {
     const f = el('<div class="camera-flash"></div>');
     document.body.appendChild(f);
@@ -589,7 +606,7 @@ async function takePhoto(ctx) {
       season: E.seasonState(pet).id,
     };
     cameraFlash();
-    sfx('tap');
+    sfx('shutter');
     haptic('light');
     const svg = photoCardSVG(breed, pet, opts);
     const image = await svgToPhotoDataUrl(svg);
@@ -716,7 +733,50 @@ function savePhotoPicture(ctx, photo, afterShare) {
   { kind: 'good', ms: 4200 });
 }
 
+/* Each care action has its own short beat on the pet and its own little
+   glyph when motion is welcome. The class is added after any re-render so
+   the animation always plays on the pet the player is actually looking at. */
+const CARE_BEATS = {
+  feed: { cls: 'is-act-feed', glyphs: [['\ud83e\uddb4', 'fx-crumb']] },
+  water: { cls: 'is-act-water', glyphs: [['\ud83d\udca7', 'fx-drop']] },
+  brush: { cls: 'is-act-brush', glyphs: [['\u2728', 'fx-spark']] },
+  wash: { cls: 'is-act-wash', glyphs: [['', 'fx-bubble'], ['\u2728', 'fx-spark']] },
+  play: { cls: 'is-act-play', glyphs: [['\u2b50', 'fx-spark']] },
+  train: { cls: 'is-act-train', glyphs: [['\u2728', 'fx-spark']] },
+  sleep: { cls: 'is-act-sleep', glyphs: [['z', 'fx-zzz']] },
+  lie: { cls: 'is-act-lie', glyphs: [['\u263e', 'fx-spark']] },
+  getup: { cls: 'is-act-getup', glyphs: [] },
+  winddown: { cls: 'is-act-winddown', glyphs: [['z', 'fx-zzz']] },
+  walk: { cls: 'is-act-walk', glyphs: [] },
+};
+
+export function playCareBeat(kind, root) {
+  if (!root) return;
+  const beat = CARE_BEATS[kind];
+  if (!beat) return;
+  const wrap = root.querySelector('#pet-wrap');
+  if (wrap) {
+    wrap.classList.remove(beat.cls, 'is-petted');
+    void wrap.offsetWidth;
+    wrap.classList.add(beat.cls);
+    setTimeout(() => wrap.classList.remove(beat.cls), 1200);
+  }
+  if (S.motionReduced()) return;
+  const stage = root.querySelector('#stage');
+  if (!stage || !beat.glyphs.length) return;
+  const sr = stage.getBoundingClientRect();
+  const wr = wrap ? wrap.getBoundingClientRect() : null;
+  const cx = wr && wr.width ? wr.left - sr.left + wr.width / 2 : sr.width / 2;
+  const cy = wr && wr.height ? wr.top - sr.top + wr.height * 0.32 : sr.height * 0.4;
+  beat.glyphs.forEach(([glyph, cls], i) => {
+    const node = el(`<div class="${cls}" style="left:${Math.round(cx + (i ? 24 : -6))}px;top:${Math.round(cy - i * 14)}px">${glyph}</div>`);
+    stage.appendChild(node);
+    setTimeout(() => node.remove(), 1600);
+  });
+}
+
 function fxAt(root, x, y, glyph, cls = 'fx-heart') {
+  if (S.motionReduced()) return;
   const stage = root.querySelector('#stage');
   if (!stage) return;
   const r = stage.getBoundingClientRect();
@@ -773,11 +833,13 @@ function handleCare(act, root, ctx) {
   switch (act) {
     case 'feed': return openFeedSheet(ctx, root);
     case 'water': {
-      const res = E.careWater(pet);
+      E.careWater(pet);
       sfx('water');
+      haptic('soft');
       petNotice(pet, pick(SPEECH.water), { mood: 'care' });
       ctx.save();
       ctx.rerenderSoft();
+      playCareBeat('water', root);
       return;
     }
     case 'groom': return openGroomSheet(ctx, root);
@@ -786,8 +848,10 @@ function handleCare(act, root, ctx) {
     case 'sleep': {
       E.careSleep(pet);
       sfx('sleep');
+      haptic('soft');
       petNotice(pet, 'Curled up. Quiet, please.');
       ctx.save(); ctx.rerenderSoft();
+      playCareBeat('sleep', root);
       return;
     }
     case 'contest': return ctx.go('contests');
@@ -822,6 +886,7 @@ function openFeedSheet(ctx, root) {
           ctx.save();
           closeSheet();
           ctx.rerenderSoft();
+          playCareBeat('feed', root);
         });
       });
     },
@@ -846,10 +911,13 @@ function openGroomSheet(ctx, root) {
     onMount: (body) => {
       body.querySelectorAll('[data-g]').forEach((b) => {
         b.addEventListener('click', () => {
-          E.careGroom(pet, b.dataset.g);
-          sfx('brush');
+          const kind = b.dataset.g === 'wash' ? 'wash' : 'brush';
+          E.careGroom(pet, kind);
+          sfx(kind);
+          haptic(kind === 'wash' ? 'medium' : 'light');
           petNotice(pet, pick(SPEECH.groom));
           ctx.save(); closeSheet(); ctx.rerenderSoft();
+          playCareBeat(kind, root);
         });
       });
     },
@@ -923,6 +991,8 @@ export function openTrainSheet(ctx, root) {
     onMount: (body) => {
       body.querySelectorAll('[data-trick]').forEach((b) => {
         b.addEventListener('click', () => {
+          sfx('train');
+          haptic('light');
           closeSheet();
           startTrainingCourse(ctx, b.dataset.trick);
         });
@@ -1106,6 +1176,7 @@ function startTrainingCourse(ctx, trickId) {
     if (d > 1) {
       guideEl.innerHTML = `Almost \u2014 ${esc(pet.name)} is not on the mat yet. Drag them onto the oval.`;
       sfx('wrong');
+      haptic('error');
       return;
     }
     state.placement = clamp01(1 - d * 0.62);
@@ -1153,10 +1224,10 @@ function startTrainingCourse(ctx, trickId) {
     petEl.dataset.tell = 'done';
     showPet(rep.grade === 'perfect' || rep.grade === 'good' ? 'happy' : 'sad');
     tellEl.textContent = pick(rep.grade === 'poor' || rep.grade === 'mixed' ? SPEECH.trickFail : SPEECH.trickSuccess);
-    if (rep.grade === 'perfect') { sfx('levelup'); haptic('light'); }
-    else if (rep.grade === 'good') sfx('right');
-    else if (rep.grade === 'mixed') sfx('tap');
-    else sfx('wrong');
+    if (rep.grade === 'perfect') { sfx('levelup'); haptic('success'); }
+    else if (rep.grade === 'good') { sfx('right'); haptic('light'); }
+    else if (rep.grade === 'mixed') { sfx('tap'); haptic('soft'); }
+    else { sfx('wrong'); haptic('error'); }
 
     const cueKey = { ready: 'cueRight', early: 'cueEarly', late: 'cueLate' }[state.cueTiming];
     const rewardKey = {
@@ -1261,7 +1332,7 @@ function startTrainingCourse(ctx, trickId) {
     closeCourse();
     ctx.rerenderSoft();
     if (!summary || !summary.ok) { toast('The session could not be saved.', { kind: 'care' }); return; }
-    if (summary.leveled.length) { sfx('levelup'); confetti(18); haptic('light'); } else sfx('happy');
+    if (summary.leveled.length) { sfx('levelup'); confetti(18); haptic('success'); } else { sfx('happy'); haptic('soft'); }
     openSummary(summary);
   };
 
@@ -1320,7 +1391,7 @@ function startTrainingCourse(ctx, trickId) {
       ctx.rerenderSoft();
       if (summary && summary.ok) {
         toast(`Kept the practice from ${reps.length} rep${reps.length === 1 ? '' : 's'}.`, { kind: 'care' });
-        if (summary.leveled.length) { sfx('levelup'); confetti(12); }
+        if (summary.leveled.length) { sfx('levelup'); haptic('success'); confetti(12); }
       }
       openTrainSheet(ctx);
     } else {
@@ -1384,6 +1455,7 @@ export function openNameGame(ctx) {
           const fb = body.querySelector('#teach-fb');
           if (right) {
             sfx('right');
+            haptic('light');
             E.markNameKnown(pet, 0.5);
             E.carePet(pet);
             ctx.save();
@@ -1391,6 +1463,7 @@ export function openNameGame(ctx) {
             if ((pet.care.nameKnown || 0) >= 1) {
               confetti(10);
               sfx('levelup');
+              haptic('success');
               body.querySelector('#teach-opts').innerHTML = `<div class="center" style="grid-column:1/-1;padding:12px">
                 <div style="font-size:26px">\u2764\ufe0f</div>
                 <div style="font-weight:700;margin-top:4px">${esc(pet.name)} knows their name.</div>
@@ -1398,6 +1471,7 @@ export function openNameGame(ctx) {
             }
           } else {
             sfx('wrong');
+            haptic('error');
             if (fb) fb.textContent = 'A tilt of the head. Not quite. Try again.';
           }
         });
@@ -1528,6 +1602,7 @@ function doAdopt(cand, name, ctx) {
   if (adoptedEncounter) S.recordEncounter(pet.breed, adoptedEncounter, ctx.account);
   closeSheet();
   sfx('ribbon');
+  haptic('success');
   confetti(22);
   E.pushJournal(pet, 'home', `Came home for the first time and had a look round the room.`);
   ctx.selectPet(pet.id);
@@ -1743,8 +1818,8 @@ function setRunningTotal(body, rows, count, max) {
 
 function showContestResult(body, sheet, result, pet, classId, ctx) {
   const winner = result.place === 1;
-  if (winner) { sfx('ribbon'); confetti(26); } else if (result.place <= 3) sfx('levelup'); else sfx('care');
-  if (result.promoted) setTimeout(() => { sfx('levelup'); confetti(18); }, 500);
+  if (winner) { sfx('ribbon'); haptic('success'); confetti(26); } else if (result.place <= 3) { sfx('levelup'); haptic('medium'); } else { sfx('care'); haptic('soft'); }
+  if (result.promoted) setTimeout(() => { sfx('levelup'); haptic('success'); confetti(18); }, 500);
 
   const placeWord = ordSuffix(result.place);
   const best = result.best;
@@ -1874,6 +1949,7 @@ export function adventuresScreen(ctx) {
         if (!res) return;
         ctx.save();
         sfx('page');
+        haptic('light');
         petNotice(pet, res.petLine, { mood: 'adventure' });
         toast(`${esc(pet.name)} is out. A first note has already come back.`, { kind: 'adventure' });
         ctx.rerender();
@@ -1896,6 +1972,7 @@ function chooseAdventure(choiceId, ctx) {
     return;
   }
   sfx('ribbon');
+  haptic('success');
   ctx.rerender();
   openAdventureReport(ctx, res.report);
 }
@@ -2010,6 +2087,8 @@ export function openWalk(ctx) {
       body.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => {
         const route = WALK_ROUTES.find((r) => r.id === b.dataset.route);
         if (!route) return;
+        sfx('walk');
+        haptic('light');
         closeSheet();
         startWalk(ctx, route);
       }));
@@ -2077,6 +2156,7 @@ function startWalk(ctx, route) {
 
   const showSay = (text) => {
     sayEl.textContent = text;
+    if (S.motionReduced()) return;
     sayEl.style.animation = 'none';
     void sayEl.offsetWidth;
     sayEl.style.animation = 'bubble-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -2104,6 +2184,7 @@ function startWalk(ctx, route) {
     tipEl.textContent = 'That is the whole way round. Head home when you are ready.';
     homeBtn.hidden = false;
     sfx('levelup');
+    haptic('success');
     showSay('We went all the way round. I am extremely pleased with myself.');
   };
 
@@ -2423,10 +2504,11 @@ export function settingsScreen(ctx) {
   const seam = S.crossingSeam();
   return {
     title: 'Settings',
-    sub: 'Sound, time, honesty',
+    sub: 'Sound, motion, time, honesty',
     html: `
       <div class="card pad">
         ${toggleRow('sound', 'Sound', 'Little clicks and chimes. Nothing loud.', s.sound)}
+        ${toggleRow('reducedMotion', 'Reduce motion', 'Stops particles, confetti and idle motion. The device reduced-motion setting is always respected too.', s.reducedMotion)}
         ${toggleRow('showMeters', 'Show care meters', 'Turn off for a softer, less managerial game.', s.showMeters)}
         ${toggleRow('gentleMode', 'Gentle mode', 'Keeps notifications kind and never nags.', s.gentleMode)}
         ${toggleRow('seedLabel', 'Label seed and demo content', 'Honest badges on anything not raised by you.', s.seedLabel)}
@@ -2482,7 +2564,9 @@ export function settingsScreen(ctx) {
         const v = b.getAttribute('aria-checked') !== 'true';
         b.setAttribute('aria-checked', String(v));
         S.setSetting(key, v);
-        if (key === 'sound') { sfx('tap'); if (v) ctx.applySound(); else ctx.applySound(); }
+        if (key === 'sound') { sfx('tap'); ctx.applySound(); }
+        haptic('soft');
+        if (key === 'reducedMotion') { ctx.applyMotion(); ctx.rerenderSoft(); }
         if (key === 'showMeters') ctx.rerenderSoft();
       }));
       root.querySelectorAll('[data-clock]').forEach((b) => b.addEventListener('click', () => {
@@ -2492,6 +2576,7 @@ export function settingsScreen(ctx) {
         E.tick(pet);
         S.savePet(pet, ctx.account);
         sfx('tap');
+        haptic('soft');
         // advance again so decay is visible
         S.save(true);
         ctx.rerender();
