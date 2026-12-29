@@ -12,7 +12,7 @@ import {
 import { sfx, haptic } from './audio.js';
 import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
-  STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES, CONTEST_CRITERIA,
+  STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
   ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, pick,
 } from './roster.js';
@@ -99,7 +99,7 @@ export function homeScreen(ctx) {
     </div>` : ''}
     <div class="pet-hero">
       <div class="stage" id="stage" style="aspect-ratio:400/260">
-        ${sceneSVG(pet.home?.scene || 'home', phase)}
+        ${sceneSVG(pet.home?.scene || 'home', phase, E.seasonState(pet).id)}
         <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
              style="position:absolute;left:50%;bottom:2%;width:52%;z-index:2">
           <div class="pet-turn">
@@ -274,16 +274,22 @@ function todayCard(pet) {
   const quests = E.seasonQuests(pet);
   const season = E.seasonState(pet);
   const done = quests.filter((q) => q.complete).length;
-  return `<div class="section-title">${esc(season.name)} <small>${done}/${quests.length} done</small></div>
-  <div class="card pad">
+  const nextId = E.nextSeasonId(season.id);
+  const nextSeason = SEASONS.find((s) => s.id === nextId);
+  const daysLeft = E.seasonDaysLeft(pet);
+  const chainDone = done >= quests.length;
+  return `<div class="section-title">${esc(season.name)} <small>${done}/${quests.length} in the chain</small></div>
+  <div class="card pad season-card">
     <div class="tiny faint" style="margin-bottom:8px">${esc(season.theme)}</div>
-    ${quests.map((q) => `<div class="row row--between" style="padding:6px 0;border-bottom:1px solid var(--line)">
+    ${quests.map((q, i) => `<div class="row row--between season-quest ${q.complete ? 'is-done' : q.unlocked ? '' : 'is-locked'}" style="padding:6px 0;border-bottom:1px solid var(--line)">
       <div class="grow">
-        <div style="font-size:13.5px;font-weight:640">${q.complete ? '\u2713 ' : ''}${esc(q.title)}</div>
-        <div class="tiny faint">${esc(q.ask)}</div>
+        <div style="font-size:13.5px;font-weight:640">${q.complete ? '\u2713 ' : q.unlocked ? '' : '\u00b7 '}${esc(q.title)}</div>
+        <div class="tiny faint">${q.unlocked ? esc(q.ask) : `After ${esc(quests[i - 1].title)}`}</div>
       </div>
-      <span class="chip ${q.complete ? 'chip--sage' : ''}">${q.current}/${q.need}</span>
+      <span class="chip ${q.complete ? 'chip--sage' : ''}">${q.complete ? 'done' : q.unlocked ? `${q.current}/${q.need}` : 'waiting'}</span>
     </div>`).join('')}
+    <div class="tiny faint" style="margin-top:8px;line-height:1.55">${esc(season.coming || season.theme)}${chainDone ? ' The chain is finished for this year.' : ''}</div>
+    <div class="tiny faint" style="margin-top:4px">${daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days`} until ${esc(nextSeason ? nextSeason.name : 'the next season')}.</div>
   </div>`;
 }
 
@@ -580,6 +586,7 @@ async function takePhoto(ctx) {
       petX: brain.x || 0,
       facing: brain.facing || 'front',
       dateLabel: photoDateLabel(Date.now()),
+      season: E.seasonState(pet).id,
     };
     cameraFlash();
     sfx('tap');
@@ -594,6 +601,7 @@ async function takePhoto(ctx) {
       dayPart: opts.dayPart,
       mood: opts.mood,
       dateLabel: opts.dateLabel,
+      season: opts.season,
       width: PHOTO_CARD.pixelWidth,
       height: PHOTO_CARD.pixelHeight,
     });
@@ -965,7 +973,7 @@ function startTrainingCourse(ctx, trickId) {
       </div>
     </div>
     <div class="course-stage" id="course-stage" data-tell="none">
-      ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet))}
+      ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id)}
       <div class="course-mat" id="course-mat"></div>
       <div class="course-pet" id="course-pet"></div>
       <div class="course-tell" id="course-tell" aria-live="polite"></div>
@@ -1534,7 +1542,7 @@ function doAdopt(cand, name, ctx) {
     sub: quirkLine,
     body: `
       <div class="stage" style="aspect-ratio:400/260;margin-bottom:14px">
-        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet))}
+        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id)}
         <div style="position:absolute;left:50%;bottom:3%;width:44%;transform:translateX(-50%)">
           ${petSVG(breed, { stageId: pet.stage, mood: 'happy', label: name })}
         </div>
@@ -1563,9 +1571,10 @@ function doAdopt(cand, name, ctx) {
 export function contestsScreen(ctx) {
   const { pet } = ctx;
   if (!pet) return needPet(ctx, 'to enter a contest');
-  const classes = CONTEST_CLASSES.map((c) => {
+  const season = E.seasonState(pet);
+  const classes = E.contestClassesForSeason(season.id).map((c) => {
     const rp = E.rankProgress(pet, c.id);
-    const state = pet.contest[c.id];
+    const state = pet.contest[c.id] || { wins: 0 };
     return `<button class="classcard" data-class="${c.id}">
       <div class="classcard__ic" style="background:${mix(c.tint, '#ffffff', 0.78)};color:${c.tint}">${icon(c.icon)}</div>
       <div class="grow">
@@ -1574,6 +1583,7 @@ export function contestsScreen(ctx) {
           <div class="tiny faint">${state.wins} win${state.wins === 1 ? '' : 's'}</div>
         </div>
         <div class="tiny faint">${esc(c.name)} \u00b7 ${esc(c.blurb)}</div>
+        ${c.season ? `<div style="margin-top:5px">${chip('This season only', 'sun')}</div>` : ''}
         <div class="progressdots">${RANKS.map((_, i) => `<i class="${i <= rp.rankIndex ? 'on' : ''}"></i>`).join('')}</div>
         <div class="tiny faint" style="margin-top:5px">${rp.atMax ? 'Highest level reached' : `${rp.have} of ${rp.need} qualifying finishes to move up`}</div>
       </div>
@@ -1599,7 +1609,7 @@ export function contestsScreen(ctx) {
 }
 
 function ribbonRow(r) {
-  const cls = CONTEST_CLASSES.find((c) => c.id === r.class) || CONTEST_CLASSES[0];
+  const cls = E.contestClassById(r.class) || CONTEST_CLASSES[0];
   const colors = ['#c9a227', '#9aa3a9', '#b1743f'];
   const col = colors[Math.min(2, r.place - 1)] || '#9aa3a9';
   return `<div class="ribbon">
@@ -1618,12 +1628,13 @@ function ribbonRow(r) {
 
 function openContestRun(classId, ctx) {
   const { pet } = ctx;
-  const cls = CONTEST_CLASSES.find((c) => c.id === classId);
+  const cls = E.contestClassById(classId);
+  if (!cls) return;
   const score = E.petContestScore(pet, classId);
   const n = pet.care.needs;
   const readiness = Math.round((n.energy * 0.3 + n.cleanliness * 0.2 + n.happiness * 0.3 + n.hunger * 0.1 + n.thirst * 0.1));
   const rp = E.rankProgress(pet, classId);
-  const criteria = CONTEST_CRITERIA[classId] || [];
+  const criteria = E.contestCriteriaFor(classId) || [];
   openSheet({
     title: `${cls.name}`,
     sub: `Entering ${esc(pet.name)} at ${rp.rank} level.`,
@@ -1795,6 +1806,7 @@ export function adventuresScreen(ctx) {
   const moment = pet.adventure ? E.adventureMoment(pet) : null;
   const busy = !!pet.adventure;
   const spotNow = pet.adventure ? ADVENTURE_SPOTS.find((s) => s.id === pet.adventure.spotId) : null;
+  const season = E.seasonState(pet);
 
   let momentBlock = '';
   if (pet.adventure && moment) {
@@ -1836,6 +1848,7 @@ export function adventuresScreen(ctx) {
             <span class="chip">${E.ADVENTURE_MOMENT_COUNT} moments</span>
           </div>
           <div class="advcard__desc">${esc(s.blurb)}</div>
+          ${E.seasonalAdventureFind(s.id, season.id) ? `<div class="tiny faint" style="margin-top:6px">This season: ${esc(E.seasonalAdventureFind(s.id, season.id))}</div>` : ''}
           <button class="btn btn--block ${busy ? '' : 'btn--primary'}" style="margin-top:10px" data-spot="${s.id}" ${busy ? 'disabled' : ''}>
             ${busy ? 'Already out' : 'Send them out'}
           </button>
@@ -3028,7 +3041,7 @@ export function openScenePicker(ctx) {
     sub: 'Where they spend their days.',
     body: `<div class="stack">
       ${avail.map((s) => `<button class="listrow" data-scene="${s.id}" style="${pet.home?.scene === s.id ? 'border-color:var(--clay)' : ''}">
-        <div class="listrow__ic" style="padding:0;overflow:hidden;width:52px;height:36px;border-radius:8px">${sceneSVG(s.id, phaseFor(pet))}</div>
+        <div class="listrow__ic" style="padding:0;overflow:hidden;width:52px;height:36px;border-radius:8px">${sceneSVG(s.id, phaseFor(pet), E.seasonState(pet).id)}</div>
         <div class="grow"><div class="listrow__t">${esc(s.name)}</div><div class="listrow__s">${esc(s.blurb)}</div></div>
         ${pet.home?.scene === s.id ? chip('Here', 'sage') : icon('chev', 'listrow__chev')}
       </button>`).join('')}

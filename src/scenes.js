@@ -57,8 +57,243 @@ function butterflies(w, h, phase) {
     </g>`).join('');
 }
 
+/* ---------------------------------------------------------------- seasons */
+/* The year turns, and every room turns with it: new colours on the walls,
+   the floor and the sky, and the weather of the season brought inside. */
+
+const SEASON_SCENE = {
+  spring: {
+    home: { wall: '#f3e4d6', floor: '#d8b98f', accent: '#d98a92', detail: '#8fb46b', sky: ['#d3e9ef', '#f2f0df'] },
+    garden: { sky: ['#c6e4f0', '#f1f3d7'], floor: '#b2c884', accent: '#d98a92', detail: '#e8b04b' },
+    nook: { wall: '#d6d9da', floor: '#8f8272', accent: '#c48fb8', detail: '#d98a92', sky: ['#a8bfca', '#d3dbdd'] },
+  },
+  summer: {
+    home: { wall: '#f6e7c6', floor: '#d8b27e', accent: '#d9723f', detail: '#7a9a5c', sky: ['#b6e1f2', '#f0f1d2'] },
+    garden: { sky: ['#a9dcf1', '#eaf2c2'], floor: '#9fbd76', accent: '#e0902f', detail: '#f0c352' },
+    nook: { wall: '#d4d5cd', floor: '#8e7e6c', accent: '#7fa9c4', detail: '#e8b04b', sky: ['#a8c2cc', '#e0e6da'] },
+  },
+  autumn: {
+    home: { wall: '#eed9bd', floor: '#cba066', accent: '#c96b4a', detail: '#c98f3a', sky: ['#ecd2b0', '#f5e7ce'] },
+    garden: { sky: ['#d8c8ae', '#f2e3c4'], floor: '#bda06a', accent: '#c96b4a', detail: '#d99a45' },
+    nook: { wall: '#cdc6bc', floor: '#86705f', accent: '#c96b4a', detail: '#c98f3a', sky: ['#a8a59d', '#d6cdbd'] },
+  },
+  winter: {
+    home: { wall: '#e7e4de', floor: '#cbb99f', accent: '#7fa9c4', detail: '#9a8f7a', sky: ['#c3d6e6', '#eef2f4'] },
+    garden: { sky: ['#c9dbe8', '#eef3f5'], floor: '#dfe4e4', accent: '#7fa9c4', detail: '#c6d2da' },
+    nook: { wall: '#d3d6db', floor: '#867d72', accent: '#7fa9c4', detail: '#9fb3c4', sky: ['#a9bccd', '#d9e2e9'] },
+  },
+};
+
+function seasonOfDate(d) {
+  const m = d.getMonth();
+  if (m >= 2 && m <= 4) return 'spring';
+  if (m >= 5 && m <= 7) return 'summer';
+  if (m >= 8 && m <= 10) return 'autumn';
+  return 'winter';
+}
+
+function scatter(count, fn) {
+  let s = '';
+  for (let i = 0; i < count; i++) s += fn(i);
+  return s;
+}
+
+const LEAF_COLS = ['#c9752f', '#b8562c', '#d99a3a', '#8f5a2c'];
+
+function leaf(x, y, size, colour, angle) {
+  return `<g transform="translate(${x} ${y}) rotate(${angle})" opacity="0.88">
+    <ellipse cx="0" cy="0" rx="${size}" ry="${size * 0.52}" fill="${colour}"/>
+    <path d="M${-size * 0.82} 0 H ${size * 0.82}" stroke="#7a4a22" stroke-width="0.9" opacity="0.5"/>
+  </g>`;
+}
+
+function butterfly(x, y, tilt, a = '#f7d98a', b = '#f2b95c') {
+  return `<g transform="translate(${x} ${y}) rotate(${tilt})" opacity="0.88">
+    <ellipse cx="-4" cy="0" rx="5" ry="3.2" fill="${a}"/><ellipse cx="4" cy="0" rx="5" ry="3.2" fill="${b}"/>
+    <rect x="-0.6" y="-4" width="1.2" height="8" rx="0.6" fill="#7a5a3a"/>
+  </g>`;
+}
+
+/* the decoration of the season, drawn on top of the room before the evening
+   light settles over it */
+function seasonDecor(where, season, phase) {
+  const night = phase === 'night';
+  if (where === 'home') {
+    if (season === 'spring') {
+      return `<g>
+        <path d="M282 64 q -26 8 -44 28" stroke="#8a6a4a" stroke-width="3" fill="none" opacity="0.8"/>
+        ${scatter(6, (i) => `<circle cx="${236 + (i % 3) * 9 + (i > 2 ? 6 : 0)}" cy="${86 + Math.floor(i / 3) * 10 - (i % 2) * 5}" r="${4.4 + (i % 3)}" fill="${i % 2 ? '#f4b6c2' : '#f8d3da'}" opacity="0.92"/>`).join('')}
+        ${scatter(8, (i) => {
+          const x = 46 + ((i * 53 + 17) % 300);
+          const y = 44 + ((i * 37 + 11) % 150);
+          return `<ellipse cx="${x}" cy="${y}" rx="4.2" ry="2.4" fill="${i % 2 ? '#f6bcc8' : '#fbdfe4'}" opacity="0.8" transform="rotate(${(i * 43) % 180} ${x} ${y})"/>`;
+        }).join('')}
+        <g>
+          <rect x="292" y="196" width="20" height="20" rx="3" fill="#d98a92" opacity="0.9"/>
+          <path d="M302 196 v-16 M302 186 q -8 -8 -11 -15 M302 188 q 8 -6 12 -13" stroke="#6f8c5c" stroke-width="2" fill="none"/>
+          <circle cx="290" cy="170" r="5" fill="#f4b6c2"/><circle cx="314" cy="172" r="5" fill="#f8d3da"/><circle cx="302" cy="164" r="5.5" fill="#f0a3b4"/>
+        </g>
+      </g>`;
+    }
+    if (season === 'summer') {
+      return `<g>
+        <path d="M132 156 L282 156 L340 250 L74 250 Z" fill="#ffe9a8" opacity="0.16"/>
+        <path d="M190 156 L282 156 L340 250 L242 250 Z" fill="#ffe9a8" opacity="0.14"/>
+        ${butterfly(84, 76, -12)}${butterfly(160, 60, 14, '#fbe9b8', '#f5c16a')}${butterfly(320, 96, 18, '#f6dfa0', '#e8a45a')}
+        <g>
+          <path d="M36 214 h30 l-4 22 h-22 Z" fill="#d9723f" opacity="0.9"/>
+          <path d="M51 214 v-24 M51 200 q -10 -6 -14 -14 M51 202 q 10 -6 14 -12 M51 194 v-12" stroke="#6f8c5c" stroke-width="2.6" fill="none"/>
+          <ellipse cx="36" cy="184" rx="9" ry="5" fill="#7d9a6b" transform="rotate(-24 36 184)"/>
+          <ellipse cx="66" cy="190" rx="9" ry="5" fill="#8aa877" transform="rotate(22 66 190)"/>
+          <ellipse cx="51" cy="178" rx="8" ry="5" fill="#6f8c5c"/>
+        </g>
+      </g>`;
+    }
+    if (season === 'autumn') {
+      return `<g>
+        ${scatter(9, (i) => {
+          const x = 40 + ((i * 61 + 23) % 320);
+          const y = 178 + ((i * 29 + 7) % 66);
+          return leaf(x, y, 5.4, LEAF_COLS[i % 4], (i * 37) % 180);
+        }).join('')}
+        ${scatter(5, (i) => leaf(150 + i * 28, 148 - (i % 2) * 8, 4.6, LEAF_COLS[(i + 1) % 4], i * 28)).join('')}
+        <path d="M118 152 q 30 -9 66 -2 q 34 -8 70 4 v 3 h -136 Z" fill="#b8562c" opacity="0.4"/>
+      </g>`;
+    }
+    if (season === 'winter') {
+      return `<g>
+        <path d="M118 140 q 36 -10 66 -2 q 30 -10 98 4 v 12 h -164 Z" fill="#f2f6f8" opacity="0.92"/>
+        ${scatter(10, (i) => `<circle cx="${130 + ((i * 31) % 146)}" cy="${36 + ((i * 41) % 96)}" r="${1 + (i % 3) * 0.5}" fill="#ffffff" opacity="0.85"/>`).join('')}
+        <path d="M118 26 h 28 v 24 q -20 2 -28 -14 Z" fill="#ffffff" opacity="0.42"/>
+        <path d="M282 154 h -28 v -24 q 20 -2 28 14 Z" fill="#ffffff" opacity="0.42"/>
+        ${scatter(4, (i) => `<path d="M${128 + i * 6} ${34 + i * 6} l 10 4 M${128 + i * 6} ${34 + i * 6} l 4 -9" stroke="#ffffff" stroke-width="1.2" opacity="0.55" fill="none"/>`).join('')}
+        <g>
+          <path d="M64 222 q 32 -18 64 0 q -8 12 -32 12 q -24 0 -32 -12 Z" fill="#c96b4a" opacity="0.9"/>
+          <path d="M72 220 q 24 -12 48 0" stroke="#f7e7d4" stroke-width="3" fill="none" opacity="0.8"/>
+          <path d="M80 217 q 16 -8 32 0" stroke="#f7e7d4" stroke-width="3" fill="none" opacity="0.6"/>
+        </g>
+      </g>`;
+    }
+    return '';
+  }
+
+  if (where === 'garden') {
+    if (season === 'spring') {
+      return `<g>
+        ${scatter(10, (i) => {
+          const cx = i < 6 ? 330 : 186;
+          const cy = i < 6 ? 134 : 130;
+          const ang = (i * 61) % 360;
+          const rad = 14 + (i % 3) * 8;
+          const x = cx + Math.cos(ang * Math.PI / 180) * rad;
+          const y = cy + Math.sin(ang * Math.PI / 180) * rad * 0.8;
+          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(3.4 + (i % 3)).toFixed(1)}" fill="${i % 2 ? '#f6bcc8' : '#fbe1e7'}" opacity="0.92"/>`;
+        }).join('')}
+        ${scatter(8, (i) => {
+          const x = 20 + ((i * 59 + 13) % 360);
+          const y = 30 + ((i * 43 + 19) % 150);
+          return `<ellipse cx="${x}" cy="${y}" rx="4" ry="2.2" fill="#f8c9d3" opacity="0.85" transform="rotate(${(i * 33) % 180} ${x} ${y})"/>`;
+        }).join('')}
+        ${scatter(4, (i) => `<circle cx="${60 + i * 88}" cy="${210 + (i % 2) * 12}" r="4.4" fill="${['#f0a3b4', '#f7d98a', '#fbf1dd', '#dba6e0'][i % 4]}" opacity="0.9"/>`).join('')}
+      </g>`;
+    }
+    if (season === 'summer') {
+      return `<g>
+        <circle cx="316" cy="60" r="26" fill="#ffe9a8" opacity="0.28"/>
+        ${scatter(12, (i) => {
+          const x = 14 + i * 32;
+          const y = 196 + (i % 3) * 8;
+          return `<path d="M${x} ${y} l-3 -12 M${x + 4} ${y} l1 -14 M${x + 8} ${y} l4 -10" stroke="#6f8c5c" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>`;
+        }).join('')}
+        ${scatter(5, (i) => butterfly(40 + i * 74, 54 + (i % 3) * 26, i % 2 ? 16 : -14)).join('')}
+      </g>`;
+    }
+    if (season === 'autumn') {
+      return `<g>
+        <circle cx="330" cy="134" r="34" fill="#c9752f" opacity="0.95"/>
+        <circle cx="308" cy="148" r="22" fill="#d99a3a" opacity="0.95"/>
+        <circle cx="352" cy="148" r="20" fill="#b8562c" opacity="0.95"/>
+        <circle cx="322" cy="116" r="16" fill="#dba14a" opacity="0.9"/>
+        <circle cx="186" cy="130" r="15" fill="#c9752f" opacity="0.85"/>
+        <circle cx="198" cy="136" r="10" fill="#b8562c" opacity="0.85"/>
+        ${scatter(10, (i) => leaf(20 + ((i * 61 + 17) % 360), 40 + ((i * 43 + 9) % 170), 4.8, LEAF_COLS[i % 4], (i * 41) % 180)).join('')}
+        <ellipse cx="70" cy="228" rx="46" ry="11" fill="#b8562c" opacity="0.6"/>
+        <ellipse cx="330" cy="236" rx="50" ry="11" fill="#c9752f" opacity="0.55"/>
+      </g>`;
+    }
+    if (season === 'winter') {
+      return `<g>
+        <path d="M0 172 q 60 -12 120 0 q 70 -14 140 0 q 70 -12 140 0 V 260 H 0 Z" fill="#eef3f6" opacity="0.94"/>
+        <circle cx="330" cy="134" r="34" fill="#c8d6dc" opacity="0.95"/>
+        <circle cx="308" cy="148" r="22" fill="#d7e3e8" opacity="0.95"/>
+        <circle cx="352" cy="148" r="20" fill="#bfced5" opacity="0.95"/>
+        <circle cx="322" cy="116" r="16" fill="#e4edf1" opacity="0.95"/>
+        <circle cx="186" cy="130" r="15" fill="#cfdce2" opacity="0.9"/>
+        <circle cx="198" cy="136" r="10" fill="#bfced5" opacity="0.9"/>
+        <circle cx="330" cy="106" r="12" fill="#ffffff" opacity="0.8"/>
+        <circle cx="186" cy="122" r="8" fill="#ffffff" opacity="0.75"/>
+        ${scatter(18, (i) => `<circle cx="${(i * 67 + 17) % 400}" cy="${(i * 41 + 9) % 230}" r="${(1.2 + (i % 3) * 0.6).toFixed(1)}" fill="#ffffff" opacity="0.85"/>`).join('')}
+        ${scatter(6, (i) => `<path d="M${40 + i * 62} 206 l -4 -10 M${44 + i * 62} 206 l 2 -12" stroke="#8fa07a" stroke-width="1.4" opacity="0.5"/>`).join('')}
+      </g>`;
+    }
+    return '';
+  }
+
+  if (where === 'nook') {
+    if (season === 'spring') {
+      return `<g>
+        <path d="M96 150 q 26 -14 52 -26" stroke="#8a6a4a" stroke-width="3" fill="none" opacity="0.75"/>
+        ${scatter(7, (i) => `<circle cx="${118 + (i % 4) * 10}" cy="${116 + Math.floor(i / 4) * 10 - (i % 2) * 4}" r="${4 + (i % 3)}" fill="${i % 2 ? '#f4b6c2' : '#fbe1e7'}" opacity="0.92"/>`).join('')}
+        ${scatter(5, (i) => `<ellipse cx="${120 + i * 46}" cy="${56 + (i % 3) * 32}" rx="4.4" ry="2.6" fill="#f8c9d3" opacity="0.8" transform="rotate(${i * 35} ${120 + i * 46} ${56 + (i % 3) * 32})"/>`).join('')}
+        <g>
+          <rect x="236" y="146" width="20" height="18" rx="3" fill="#d98a92" opacity="0.9"/>
+          <path d="M246 146 v-12 M246 138 q -7 -6 -10 -12 M246 140 q 7 -5 10 -11" stroke="#6f8c5c" stroke-width="2" fill="none"/>
+          <circle cx="236" cy="124" r="5" fill="#f4b6c2"/><circle cx="256" cy="126" r="5" fill="#f8d3da"/><circle cx="246" cy="118" r="5" fill="#f0a3b4"/>
+        </g>
+      </g>`;
+    }
+    if (season === 'summer') {
+      return `<g>
+        <circle cx="262" cy="62" r="24" fill="#ffe9a8" opacity="0.3"/>
+        <path d="M96 72 L214 60 L214 112 L96 120 Z" fill="#ffe9a8" opacity="0.16"/>
+        ${butterfly(150, 84, -12)}${butterfly(228, 110, 16, '#fbe9b8', '#f5c16a')}
+        <g>
+          <path d="M262 148 h 14 v 20 h -14 Z" fill="#e8f3f6" opacity="0.85"/>
+          <path d="M266 146 l 5 -16" stroke="#d98a92" stroke-width="2" stroke-linecap="round"/>
+          <ellipse cx="269" cy="148" rx="7" ry="2.4" fill="#bfe0ec" opacity="0.9"/>
+        </g>
+      </g>`;
+    }
+    if (season === 'autumn') {
+      return `<g>
+        ${scatter(6, (i) => leaf(110 + ((i * 53 + 11) % 190), 40 + ((i * 31 + 7) % 100), 5, LEAF_COLS[i % 4], (i * 37) % 180)).join('')}
+        ${scatter(4, (i) => leaf(104 + i * 56, 214 + (i % 2) * 12, 5.2, LEAF_COLS[(i + 1) % 4], i * 30 + 20)).join('')}
+        <g>
+          <path d="M232 170 q 34 -8 62 0 v 16 q -30 8 -62 0 Z" fill="#c96b4a" opacity="0.85"/>
+          <path d="M250 171 v 15 M272 171 v 15" stroke="#f7e7d4" stroke-width="2.4" opacity="0.65"/>
+        </g>
+      </g>`;
+    }
+    if (season === 'winter') {
+      return `<g>
+        <path d="M86 132 q 56 -18 112 -4 q 52 -16 116 6 v 32 H 86 Z" fill="#f2f6f8" opacity="0.92"/>
+        ${scatter(10, (i) => `<circle cx="${100 + ((i * 37) % 198)}" cy="${30 + ((i * 43) % 116)}" r="${(1 + (i % 3) * 0.5).toFixed(1)}" fill="#ffffff" opacity="0.9"/>`).join('')}
+        <path d="M86 20 h 34 v 28 q -24 2 -34 -16 Z" fill="#ffffff" opacity="0.42"/>
+        <path d="M314 166 h -34 v -26 q 24 -2 34 16 Z" fill="#ffffff" opacity="0.42"/>
+        ${scatter(4, (i) => `<path d="M${98 + i * 6} ${30 + i * 7} l 10 4 M${98 + i * 6} ${30 + i * 7} l 4 -9" stroke="#ffffff" stroke-width="1.2" opacity="0.55" fill="none"/>`).join('')}
+        <g>
+          <path d="M232 170 q 34 -8 62 0 v 16 q -30 8 -62 0 Z" fill="#c96b4a" opacity="0.85"/>
+          <path d="M250 171 v 15 M272 171 v 15" stroke="#f7e7d4" stroke-width="2.4" opacity="0.65"/>
+        </g>
+      </g>`;
+    }
+    return '';
+  }
+  return '';
+}
+
 /* ---------------------------------------------------------------- home */
-function homeScene(pal, phase) {
+function homeScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
@@ -178,13 +413,14 @@ function homeScene(pal, phase) {
     <ellipse cx="352" cy="218" rx="17" ry="5" fill="#8a6a45"/>
     <path d="M336 160h32l-5 -22h-22 Z" fill="${phase === 'night' || phase === 'dusk' ? '#ffe6a8' : '#f0e0bc'}" opacity="0.95"/>
   </g>
+  ${seasonDecor('home', season, phase)}
   <rect width="${W}" height="${H}" fill="url(#warmG)"/>
   <rect width="${W}" height="${H}" fill="url(#nightVig)"/>
   `;
 }
 
 /* ---------------------------------------------------------------- garden */
-function gardenScene(pal, phase) {
+function gardenScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
@@ -256,13 +492,14 @@ function gardenScene(pal, phase) {
     }).join('')}
   </g>
   ${butterflies(W, H, phase)}
+  ${seasonDecor('garden', season, phase)}
   <rect width="${W}" height="${H}" fill="url(#gwarmG)"/>
   <rect width="${W}" height="${H}" fill="url(#gnightVig)"/>
   `;
 }
 
 /* ---------------------------------------------------------------- nook */
-function nookScene(pal, phase) {
+function nookScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
@@ -344,21 +581,25 @@ function nookScene(pal, phase) {
     <path d="M308 154 q 8 2 0 9" stroke="#f2ead8" stroke-width="3" fill="none"/>
     <ellipse cx="299" cy="150" rx="9" ry="2.6" fill="#c9a88a"/>
   </g>
+  ${seasonDecor('nook', season, phase)}
   <rect width="${W}" height="${H}" fill="url(#nnightVig)"/>
   `;
 }
 
 /* ---------------------------------------------------------------- api */
-export function sceneSVG(sceneId, phase) {
-  const palettes = {
+export function sceneSVG(sceneId, phase, season) {
+  const basePalettes = {
     home: { sky: ['#cfe3ec', '#e9eddb'], floor: '#d9b98c', wall: '#ece0c8', accent: '#c96b4a', detail: '#7d9a6b' },
     garden: { sky: ['#b8dced', '#eef2cf'], floor: '#b7c48a', wall: '#dfecc4', accent: '#7d9a6b', detail: '#e8b04b' },
     nook: { sky: ['#8fa4b3', '#c3ccd2'], floor: '#8a7d6d', wall: '#cdd3d6', accent: '#7fa9c4', detail: '#d98a92' },
   };
-  const pal = palettes[sceneId] || palettes.home;
-  const body = sceneId === 'garden' ? gardenScene(pal, phase)
-    : sceneId === 'nook' ? nookScene(pal, phase)
-    : homeScene(pal, phase);
+  const seasonId = season === undefined || season === null ? seasonOfDate(new Date()) : season;
+  const base = basePalettes[sceneId] || basePalettes.home;
+  const seasonal = (SEASON_SCENE[seasonId] && SEASON_SCENE[seasonId][sceneId]) || null;
+  const pal = seasonal ? { ...base, ...seasonal } : base;
+  const body = sceneId === 'garden' ? gardenScene(pal, phase, seasonId)
+    : sceneId === 'nook' ? nookScene(pal, phase, seasonId)
+    : homeScene(pal, phase, seasonId);
   return `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 }
 

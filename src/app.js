@@ -151,6 +151,17 @@ function updateLiveMeters(pet) {
   });
 }
 
+function settleSeasonQuests(pet) {
+  if (!pet) return false;
+  const newly = E.claimSeasonQuests(pet);
+  if (!newly.length) return false;
+  for (const q of newly) {
+    toast(`Season quest done: <b>${esc(q.title)}</b> \u2014 ${esc(q.reward)}.`, { kind: 'unlock', ms: 5200 });
+  }
+  sfx('quest');
+  return true;
+}
+
 function onReturn() {
   const pet = currentPet();
   if (!pet) return;
@@ -197,6 +208,7 @@ function onReturn() {
     sfx('levelup');
     S.savePet(pet, app.account);
   }
+  if (settleSeasonQuests(pet)) S.savePet(pet, app.account);
   softRender();
 }
 
@@ -276,7 +288,7 @@ function makeCtx() {
     render,
     rerender: () => render(),
     rerenderSoft: () => softRender(),
-    save: () => { const p = currentPet(); if (p) { S.savePet(p, app.account); } else S.save(); },
+    save: () => { const p = currentPet(); if (p) { settleSeasonQuests(p); S.savePet(p, app.account); } else S.save(); },
     addPet: (pet) => {
       app.pets = [...app.pets, pet];
       S.savePet(pet, app.account);

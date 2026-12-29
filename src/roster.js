@@ -655,42 +655,227 @@ export const ACCESSORIES = {
   'acc-scarf': { id: 'acc-scarf', name: 'Knitted Scarf', slot: 'neck', style: 'scarf' },
 };
 
-/* ---------- seasons ---------- */
+/* ---------- seasons ----------
+   The year turns. Each season has its own chain of quests (done in order, one
+   after the next), its own finds out on adventures, its own colours in every
+   scene, and its own class in the contest ring. */
 export const SEASONS = [
   {
     id: 'spring', name: 'First Thaw',
     theme: 'seedlings, mud, and the first warm afternoon',
+    coming: 'Blossom on every branch and a great deal of mud on every paw.',
     quests: [
-      { id: 'spring-1', title: 'Muddy Paws', ask: 'Wash your pet twice during the season.', track: 'washes', need: 2, reward: 'bundle of seed packets' },
+      { id: 'spring-1', title: 'Muddy Paws', ask: 'Wash your pet twice during the season.', track: 'washes', need: 2, reward: 'a bundle of seed packets' },
       { id: 'spring-2', title: 'First Fetch of the Year', ask: 'Win a round of fetch.', track: 'fetchWins', need: 1, reward: 'a slightly chewed tennis ball' },
       { id: 'spring-3', title: 'Sit for the Sweep', ask: 'Teach a trick to level 2.', track: 'trickLevel2', need: 1, reward: 'a ribbon for the collar' },
+      { id: 'spring-4', title: 'The Long Thaw', ask: 'Care for your pet on three days this season.', track: 'daysCared', need: 3, reward: 'a jar of blossom honey' },
     ],
   },
   {
     id: 'summer', name: 'Long Light',
     theme: 'shade, water, staying up too late',
+    coming: 'Long golden evenings, cold water, and no intention of going to bed early.',
     quests: [
       { id: 'summer-1', title: 'Sun-Warmed Nap', ask: 'Rest in the garden at least once.', track: 'gardenVisits', need: 1, reward: 'a patch of cool grass' },
       { id: 'summer-2', title: 'Three Good Meals', ask: 'Feed your pet three times.', track: 'feeds', need: 3, reward: 'a handmade bowl' },
       { id: 'summer-3', title: 'Evening Contest', ask: 'Enter any contest after dark.', track: 'eveningContests', need: 1, reward: 'a rosette that glows' },
+      { id: 'summer-4', title: 'Hide and Seek in the Long Grass', ask: 'Win a round of find-it in the long grass.', track: 'findWins', need: 1, reward: 'a smooth white pebble' },
     ],
   },
   {
     id: 'autumn', name: 'Harvest Coat',
     theme: 'crisp air, thick fur, early lamps',
+    coming: 'Amber leaves underfoot, a thicker coat coming in, and lamps lit before supper.',
     quests: [
       { id: 'autumn-1', title: 'Coat Care', ask: 'Brush your pet five times.', track: 'brushes', need: 5, reward: 'a good wooden brush' },
       { id: 'autumn-2', title: 'Long Walk', ask: 'Complete two adventures.', track: 'adventures', need: 2, reward: 'a map folded into a square' },
       { id: 'autumn-3', title: 'Best in Show', ask: 'Place in a Show class.', track: 'showPlaces', need: 1, reward: 'a velvet cushion' },
+      { id: 'autumn-4', title: 'Gathering In', ask: 'Train with your pet three times.', track: 'trains', need: 3, reward: 'a basket of windfalls' },
     ],
   },
   {
     id: 'winter', name: 'Quiet Season',
     theme: 'lamplight, blankets, very long naps',
+    coming: 'Frost on the window, a lamp left on, and the shortest afternoons of the year.',
     quests: [
       { id: 'winter-1', title: 'Warm and Fed', ask: 'Keep every need above 60 for an hour.', track: 'cozyHour', need: 1, reward: 'a wool blanket' },
       { id: 'winter-2', title: 'Trick Season', ask: 'Teach a new trick.', track: 'tricksLearned', need: 1, reward: 'a ribbon for the shelf' },
       { id: 'winter-3', title: 'Longest Night', ask: 'Visit your pet after midnight.', track: 'midnightVisits', need: 1, reward: 'a small lamp' },
+      { id: 'winter-4', title: 'Hearth and Home', ask: 'Pet your pet five times in the quiet season.', track: 'pets', need: 5, reward: 'a knitted hot-water bottle cover' },
+    ],
+  },
+];
+
+/* ---------- seasonal finds, on every adventure spot ---------- */
+export const SEASON_FINDS = {
+  spring: {
+    meadow: 'a soft willow catkin',
+    creekside: 'a petal carried down on the water',
+    oldorchard: 'a blossom from the old tree',
+    hilltop: 'a first violet from the hill',
+  },
+  summer: {
+    meadow: 'a blade of long cool grass',
+    creekside: 'a flat stone still warm from the sun',
+    oldorchard: 'a sun-warmed windfall apple',
+    hilltop: 'a seed head from the long grass',
+  },
+  autumn: {
+    meadow: 'a red leaf curled like a hand',
+    creekside: 'a leaf floating like a little boat',
+    oldorchard: 'a handful of bright orchard leaves',
+    hilltop: 'a chestnut in its spiky shell',
+  },
+  winter: {
+    meadow: 'a frostbitten stem of seed heads',
+    creekside: 'a pane of thin clear ice',
+    oldorchard: 'a frozen apple still on the branch',
+    hilltop: 'a snowflake caught on a paw',
+  },
+};
+
+/* ---------- seasonal contest classes ----------
+   Each season holds its own class in the ring: four criteria, 25 points each,
+   scored from the pet's real state just like the rest of the show. */
+export const SEASONAL_CLASSES = [
+  {
+    id: 'blossom', season: 'spring', name: 'The First Bloom',
+    blurb: 'A gentle spring class: polite, tidy, and pleased to see the judge.',
+    stats: ['bond', 'clean'], icon: 'flower', tint: '#d98a92',
+    criteria: [
+      {
+        id: 'recall', label: 'Spring recall', max: 25, how: 'Comes to the ring when named',
+        great: 'Trots straight down the lane and sits before the judge asks.',
+        good: 'Comes promptly, with one detour to smell the flowers.',
+        mixed: 'Arrives eventually, wearing most of a flowerbed.',
+        poor: 'Finds the blossom far more interesting than the judge.',
+      },
+      {
+        id: 'sitstay', label: 'Blossom hold', max: 25, how: 'Sits and holds it',
+        great: 'Sits and stays as though rooted to the spot.',
+        good: 'Holds the sit well. A brief wobble in the middle.',
+        mixed: 'Sits, considers standing, decides to sit again.',
+        poor: 'Will not hold a sit for the length of one breath.',
+      },
+      {
+        id: 'coat', label: 'Spring coat', max: 25, how: 'Clean and fresh',
+        great: 'Clean and soft as new petals. Not a strand out of place.',
+        good: 'Neat and tidy, with a little of the garden still on the paws.',
+        mixed: 'A spring mud patch has survived the brushing.',
+        poor: 'More mud than coat. The judge writes a careful note.',
+      },
+      {
+        id: 'temperament', label: 'Good manners', max: 25, how: 'Manner in the ring',
+        great: 'Charming and patient. The judge smiles more than once.',
+        good: 'Gentle and easy. A credit to the season.',
+        mixed: 'A little shy today. Wants to stand closer to you.',
+        poor: 'Unsettled by the spring crowd and does not hide it.',
+      },
+    ],
+  },
+  {
+    id: 'longlight', season: 'summer', name: 'Long Light Games',
+    blurb: 'A bright, breezy summer class: quick feet, clean starts and a good chase.',
+    stats: ['play', 'athletic'], icon: 'sun', tint: '#e8b04b',
+    criteria: [
+      {
+        id: 'startline', label: 'Long start', max: 25, how: 'Starts clean and quick',
+        great: 'Off the line at the first word, ears flying.',
+        good: 'A clean start and a strong run.',
+        mixed: 'Slow off the mark, then finds the summer mood.',
+        poor: 'Stands in the sun and thinks about the grass.',
+      },
+      {
+        id: 'weave', label: 'Sunlit weave', max: 25, how: 'Weaves the poles',
+        great: 'Flows through the poles without touching one.',
+        good: 'Weaves cleanly, clips the last pole lightly.',
+        mixed: 'Gets through with a small tangle in the middle.',
+        poor: 'Looks at the poles as though they were a fence.',
+      },
+      {
+        id: 'retrieve', label: 'The long throw', max: 25, how: 'Returns the toy',
+        great: 'Brings it straight back, drops it, and waits for the next throw.',
+        good: 'Brings it back and holds on for a moment too long.',
+        mixed: 'Brings it halfway, remembers the heat, comes back again.',
+        poor: 'Keeps the toy. Lies down in the shade with it.',
+      },
+      {
+        id: 'focus', label: 'Bright attention', max: 25, how: 'Holds attention in the ring',
+        great: 'Watches you through every run, bright as the day itself.',
+        good: 'Attentive, with a glance or two at the long grass.',
+        mixed: 'Attention drifts off with every passing butterfly.',
+        poor: 'Prefers the sun to the judge and is honest about it.',
+      },
+    ],
+  },
+  {
+    id: 'harvest', season: 'autumn', name: 'The Harvest Cup',
+    blurb: 'A steady autumn class: good footwork, a proud coat and something to carry home.',
+    stats: ['clean', 'train'], icon: 'leaf', tint: '#c96b4a',
+    criteria: [
+      {
+        id: 'heelwork', label: 'Harvest heel', max: 25, how: 'Walks to heel',
+        great: 'Heels through the fallen leaves as though born to it.',
+        good: 'Heels well. A slight pause at a rustle in the hedge.',
+        mixed: 'Heels for a few steps, stops to inspect a leaf.',
+        poor: 'Walks wherever the leaves suggest.',
+      },
+      {
+        id: 'retrieve', label: 'The harvest carry', max: 25, how: 'Returns the toy',
+        great: 'Carries it back with great care, like something valuable.',
+        good: 'Brings it back and lets it go on the first ask.',
+        mixed: 'Brings it back, drops it, sniffs it, picks it up again.',
+        poor: 'Keeps it. Considers it a harvest of their own.',
+      },
+      {
+        id: 'coat', label: 'Harvest coat', max: 25, how: 'A thick, clean coat',
+        great: 'A thick, glossy coat. Every hair where it should be.',
+        good: 'Clean and full. One or two leaf fragments at the ruff.',
+        mixed: 'A good coat with a little of the orchard still in it.',
+        poor: 'Scruffy and full of leaves. The judge is understanding.',
+      },
+      {
+        id: 'poise', label: 'Still as a sheaf', max: 25, how: 'Stands still to be looked at',
+        great: 'Stands perfectly still, head up, looking excellent.',
+        good: 'Mostly still, with a hopeful look towards the table.',
+        mixed: 'Fidgets once, then remembers the job.',
+        poor: 'Sits down halfway through the examination.',
+      },
+    ],
+  },
+  {
+    id: 'lantern', season: 'winter', name: 'The Lantern Class',
+    blurb: 'A quiet winter evening class: good manners, a warm coat and a steady sit.',
+    stats: ['clean', 'bond'], icon: 'moon', tint: '#8b7bb8',
+    criteria: [
+      {
+        id: 'focus', label: 'Lantern attention', max: 25, how: 'Holds attention in the lamplight',
+        great: 'Eyes on you as steady as lamplight through the dark.',
+        good: 'Attentive, with the occasional glance at the shadows.',
+        mixed: 'Attention wanders off into the dark corners.',
+        poor: 'Would rather watch the door than the judge.',
+      },
+      {
+        id: 'sitstay', label: 'Winter sit', max: 25, how: 'Sits and holds it',
+        great: 'Sits on the first ask and holds it without a shiver.',
+        good: 'Holds the sit well, with a small shuffle of cold paws.',
+        mixed: 'Sits, stands to warm up, sits again.',
+        poor: 'Too chilly to sit. The judge makes an allowance.',
+      },
+      {
+        id: 'coat', label: 'Warm coat', max: 25, how: 'Clean and warm',
+        great: 'Thick, clean and warm-looking. A picture in the lamplight.',
+        good: 'Clean and tidy, with a little mud from the evening walk.',
+        mixed: 'A mostly clean coat, a little rumpled by weather.',
+        poor: 'Soggy and scruffy after a long winter walk.',
+      },
+      {
+        id: 'temperament', label: 'Quiet company', max: 25, how: 'Manner in the ring',
+        great: 'Calm, patient and quietly pleased to be there.',
+        good: 'Gentle and good-humoured all the way through.',
+        mixed: 'A little nervous in the dark. Stays close to you.',
+        poor: 'Out of sorts altogether. The judge tries to be kind.',
+      },
     ],
   },
 ];

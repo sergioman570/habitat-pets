@@ -8,7 +8,7 @@ import {
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
   RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
-  SCENES, SEASONS, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, pick,
+  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -974,8 +974,30 @@ function criterionFraction(pet, classId, c) {
 
 /* The judged routine: one row per criterion, each with its points, the judge's
    line about it, and whether it is a strength or a flaw. */
+export function contestClassById(classId) {
+  return CONTEST_CLASSES.find((c) => c.id === classId)
+    || SEASONAL_CLASSES.find((c) => c.id === classId)
+    || null;
+}
+
+export function contestCriteriaFor(classId) {
+  if (CONTEST_CRITERIA[classId]) return CONTEST_CRITERIA[classId];
+  const seasonal = SEASONAL_CLASSES.find((c) => c.id === classId);
+  return seasonal ? seasonal.criteria : [];
+}
+
+export function seasonalClassFor(seasonId) {
+  return SEASONAL_CLASSES.find((c) => c.season === seasonId) || null;
+}
+
+/* the classes in the ring for a given season: the three that always run,
+   and the one that only comes round once a year */
+export function contestClassesForSeason(seasonId) {
+  return [...CONTEST_CLASSES, ...SEASONAL_CLASSES.filter((c) => c.season === seasonId)];
+}
+
 export function contestRoutine(pet, classId) {
-  const criteria = CONTEST_CRITERIA[classId] || [];
+  const criteria = contestCriteriaFor(classId) || [];
   const rows = criteria.map((c) => {
     const frac = clamp(criterionFraction(pet, classId, c), 0, 1);
     const band = bandFor(frac);
@@ -996,7 +1018,7 @@ export function petContestScore(pet, classId) {
 }
 
 export function runContest(pet, classId) {
-  const cls = CONTEST_CLASSES.find((c) => c.id === classId);
+  const cls = contestClassById(classId);
   if (!cls) return null;
   const state = pet.contest[classId] || { rank: 0, xp: 0, entries: 0, best: 0, wins: 0, qualifying: 0 };
   if (typeof state.qualifying !== 'number') state.qualifying = 0;
@@ -1254,6 +1276,10 @@ export function completeAdventure(pet) {
       reply: choice.reply, story: choice.story, find: choice.find || null,
     });
   }
+  /* the season leaves something of its own out on every path */
+  const seasonNow = seasonForDate(new Date(petNow(pet)));
+  const seasonalFind = seasonalAdventureFind(spot.id, seasonNow);
+  if (seasonalFind && !finds.includes(seasonalFind)) finds.push(seasonalFind);
   const story = composeAdventureStory(spot, path, finds);
 
   const n = pet.care.needs;
@@ -1275,12 +1301,12 @@ export function completeAdventure(pet) {
   pet.adventure = null;
   pet.adventureLog = pet.adventureLog || [];
   pet.adventureLog.unshift({
-    at: petNow(pet), spot: spot.name, spotId: spot.id, finds, story,
+    at: petNow(pet), spot: spot.name, spotId: spot.id, finds, story, season: seasonNow,
     path: path.map((p) => ({ moment: p.moment, choice: p.choice, reply: p.reply, story: p.story, find: p.find })),
   });
   if (pet.adventureLog.length > 40) pet.adventureLog.length = 40;
   pushJournal(pet, 'adventure', `${pet.name} came back from ${spot.name}${finds.length ? ` with ${finds.join(' and ')}` : ''}.`);
-  return { spot, finds, story, path, petLine: pick(SPEECH.adventureBack), momentCount: path.length };
+  return { spot, finds, story, path, season: seasonNow, seasonalFind, petLine: pick(SPEECH.adventureBack), momentCount: path.length };
 }
 
 /* answer every remaining moment with the first choice — keeps old callers working */
@@ -1374,6 +1400,8 @@ export function availableAccessories(pet) {
 
 /* ------------------------------------------------------------ seasons */
 
+const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+
 export function seasonForDate(d = new Date()) {
   const m = d.getMonth();
   if (m >= 2 && m <= 4) return 'spring';
@@ -1382,32 +1410,84 @@ export function seasonForDate(d = new Date()) {
   return 'winter';
 }
 
+export function nextSeasonId(seasonId) {
+  const i = SEASON_ORDER.indexOf(seasonId);
+  return SEASON_ORDER[(i + 1) % SEASON_ORDER.length];
+}
+
+/* how many days until the year turns to the next season */
+export function seasonDaysLeft(pet) {
+  const d = new Date(petNow(pet));
+  const m = d.getMonth();
+  let y = d.getFullYear();
+  let nextMonth;
+  if (m >= 2 && m <= 4) nextMonth = 5;
+  else if (m >= 5 && m <= 7) nextMonth = 8;
+  else if (m >= 8 && m <= 10) nextMonth = 11;
+  else {
+    nextMonth = 2;
+    if (m >= 11) y += 1;
+  }
+  const next = new Date(y, nextMonth, 1);
+  const days = Math.ceil((next.getTime() - d.getTime()) / 86400000);
+  return Math.max(1, days);
+}
+
 export function seasonState(pet) {
   const key = seasonForDate(new Date(petNow(pet)));
   pet.seasons = pet.seasons || { active: key, completed: [], progress: {} };
+  if (!pet.seasons.active) pet.seasons.active = key;
   if (pet.seasons.active !== key) {
     pet.seasons.active = key;
     pet.seasons.progress = {};
+    pet.seasons.baseline = null;
   }
+  /* where this season's chain starts counting from, so a new season means a
+     fresh chain rather than a shelf of already-ticked boxes */
+  if (!pet.seasons.baseline || typeof pet.seasons.baseline !== 'object') {
+    pet.seasons.baseline = { ...(pet.counters || {}) };
+  }
+  if (!Array.isArray(pet.seasons.completed)) pet.seasons.completed = [];
   return SEASONS.find((s) => s.id === key) || SEASONS[0];
 }
 
+/* the chain: a quest opens only once the one before it is complete, and it
+   counts only what has been done since this season arrived */
 export function seasonQuests(pet) {
   const season = seasonState(pet);
   const c = pet.counters || {};
+  const base = pet.seasons.baseline || {};
   const done = new Set(pet.seasons.completed || []);
-  return season.quests.map((q) => {
-    const cur = q.track === 'cozyHour' ? Math.min(1, Math.floor((c.cozyMinutes || 0) / 60)) : (c[q.track] || 0);
-    return { ...q, current: Math.min(cur, q.need), complete: done.has(q.id) || cur >= q.need };
+  let priorComplete = true;
+  return season.quests.map((q, i) => {
+    let cur;
+    if (q.track === 'cozyHour') {
+      const mins = Math.max(0, (c.cozyMinutes || 0) - (base.cozyMinutes || 0));
+      cur = Math.min(1, Math.floor(mins / 60));
+    } else {
+      cur = Math.max(0, (c[q.track] || 0) - (base[q.track] || 0));
+    }
+    const reached = cur >= q.need;
+    const unlocked = i === 0 || priorComplete;
+    const complete = done.has(q.id) || (unlocked && reached);
+    priorComplete = complete;
+    return { ...q, index: i, current: Math.min(cur, q.need), complete, unlocked, chainLength: season.quests.length };
   });
 }
 
 export function claimSeasonQuests(pet) {
   const quests = seasonQuests(pet);
   const newly = quests.filter((q) => q.complete && !(pet.seasons.completed || []).includes(q.id));
+  if (!newly.length) return [];
   pet.seasons.completed = [...(pet.seasons.completed || []), ...newly.map((q) => q.id)];
   for (const q of newly) pushJournal(pet, 'season', `Season quest complete: ${q.title}. Reward: ${q.reward}.`);
   return newly;
+}
+
+/* what this season leaves out on the path for the pet to bring home */
+export function seasonalAdventureFind(spotId, seasonId) {
+  const table = SEASON_FINDS[seasonId];
+  return (table && table[spotId]) || null;
 }
 
 /* ------------------------------------------------------------ the herbarium */
@@ -1658,7 +1738,7 @@ function labelFor(kind, id) {
   }
   if (kind === 'scene') return SCENES[id] ? SCENES[id].name : id;
   if (kind === 'contest') {
-    const c = CONTEST_CLASSES.find((x) => x.id === id);
+    const c = contestClassById(id);
     return c ? c.name : id;
   }
   return id;

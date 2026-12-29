@@ -24,7 +24,7 @@ async function main() {
 
   const {
     BREEDS, TRAITS, PERSONALITIES, KINDS, SCENES, TOYS, ACCESSORIES,
-    UNLOCKS, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, TRICKS, TRAINING_TELLS, HERBARIUM, GAMES, SPEECH, SEASONS, WALK_ROUTES,
+    UNLOCKS, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, TRICKS, TRAINING_TELLS, HERBARIUM, GAMES, SPEECH, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, WALK_ROUTES,
   } = roster;
 
   /* 1. every breed trait exists */
@@ -200,19 +200,58 @@ async function main() {
   }
   ok('herbarium note pools complete');
 
-  /* 12. seasons: quest tracks used by the counter names in engine */
+  /* 12. seasons: quest chains, tracks, seasonal finds and seasonal classes */
   const engineCounters = ['feeds', 'waters', 'brushes', 'washes', 'plays', 'pets', 'trains',
     'fetchWins', 'findWins', 'weaveWins', 'contestWins', 'contests', 'adventures',
     'tricksLearned', 'trickLevel2', 'gardenVisits', 'eveningContests', 'showPlaces',
     'midnightVisits', 'crossings', 'cozyMinutes', 'daysCared'];
+  const seasonIds = ['spring', 'summer', 'autumn', 'winter'];
+  const seasonQuestIds = new Set();
   for (const season of SEASONS) {
-    for (const q of season.quests) {
+    if (!season.id || !season.name || !season.theme) fail(`season ${season.id || '?'}: missing name or theme`);
+    if (!season.coming || typeof season.coming !== 'string' || season.coming.length < 10) fail(`season ${season.id}: missing coming blurb`);
+    if (!Array.isArray(season.quests) || season.quests.length < 4) fail(`season ${season.id}: needs a chain of at least 4 quests`);
+    for (const q of season.quests || []) {
       if (!engineCounters.includes(q.track) && q.track !== 'cozyHour') {
         fail(`season ${season.id} quest ${q.id}: track "${q.track}" is never incremented`);
       }
+      if (!q.id || seasonQuestIds.has(q.id)) fail(`season ${season.id}: duplicate or missing quest id ${q.id}`);
+      seasonQuestIds.add(q.id);
+      for (const f of ['title', 'ask', 'reward']) if (!q[f] || typeof q[f] !== 'string') fail(`season quest ${q.id}: missing ${f}`);
+      if (!(q.need > 0)) fail(`season quest ${q.id}: need must be positive`);
     }
   }
-  ok('season quest tracks are all real counters');
+  for (const sid of seasonIds) if (!SEASONS.find((s) => s.id === sid)) fail(`season ${sid} missing from SEASONS`);
+  for (const season of SEASONS) {
+    const finds = SEASON_FINDS[season.id];
+    if (!finds) { fail(`season ${season.id}: no seasonal finds`); continue; }
+    for (const spot of ADVENTURE_SPOTS) {
+      if (typeof finds[spot.id] !== 'string' || finds[spot.id].length < 4) fail(`season ${season.id}: no find for spot ${spot.id}`);
+    }
+  }
+  const criterionIds = new Set(['recall', 'sitstay', 'heelwork', 'focus', 'startline', 'weave', 'hurdle', 'retrieve', 'coat', 'carriage', 'poise', 'temperament']);
+  const seasonalSeasons = new Set();
+  for (const c of SEASONAL_CLASSES) {
+    if (!seasonIds.includes(c.season)) fail(`seasonal class ${c.id}: unknown season ${c.season}`);
+    if (seasonalSeasons.has(c.season)) fail(`season ${c.season}: more than one seasonal class`);
+    seasonalSeasons.add(c.season);
+    if (!c.name || !c.blurb || !c.tint || !c.icon) fail(`seasonal class ${c.id}: missing fields`);
+    if (!Array.isArray(c.criteria) || c.criteria.length !== 4) fail(`seasonal class ${c.id}: needs 4 criteria`);
+    else {
+      const total = c.criteria.reduce((a, cr) => a + (cr.max || 0), 0);
+      if (total !== 100) fail(`seasonal class ${c.id}: criteria max should total 100, got ${total}`);
+      for (const cr of c.criteria) {
+        if (!criterionIds.has(cr.id)) fail(`seasonal class ${c.id}: criterion ${cr.id} has no scorer`);
+        if (cr.max !== 25) fail(`seasonal class ${c.id} ${cr.id}: max should be 25`);
+        if (!cr.label || !cr.how) fail(`seasonal class ${c.id} ${cr.id}: missing label/how`);
+        for (const band of ['great', 'good', 'mixed', 'poor']) {
+          if (typeof cr[band] !== 'string' || cr[band].length < 8) fail(`seasonal class ${c.id} ${cr.id}: missing ${band} judge line`);
+        }
+      }
+    }
+  }
+  for (const sid of seasonIds) if (!seasonalSeasons.has(sid)) fail(`season ${sid}: no seasonal contest class`);
+  ok('season quests, seasonal finds and seasonal classes are complete');
 
   /* 13. tricks referenced by default pet state exist */
   const trickIds = new Set(TRICKS.map((t) => t.id));
@@ -386,7 +425,9 @@ async function main() {
     'isAsleep', 'isSettledForNight', 'eveningWindDownOpen', 'careWindDown',
     'trickNeed', 'trainingRecord', 'trickProgress', 'courseConditions',
     'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession',
-    'herbariumNote', 'makeEncounter', 'bookState', 'photoAlbum', 'addPhoto', 'removePhoto'];
+    'herbariumNote', 'makeEncounter', 'bookState', 'photoAlbum', 'addPhoto', 'removePhoto',
+    'nextSeasonId', 'seasonDaysLeft', 'seasonState', 'seasonalAdventureFind', 'claimSeasonQuests',
+    'contestClassById', 'contestCriteriaFor', 'seasonalClassFor', 'contestClassesForSeason'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -471,10 +512,18 @@ async function main() {
   const scenes = await import('file://' + shim4);
   for (const id of Object.keys(SCENES)) {
     for (const phase of ['dawn', 'day', 'dusk', 'night']) {
-      let svg;
-      try { svg = scenes.sceneSVG(id, phase); } catch (e) { fail(`scene ${id}/${phase} threw: ${e.message}`); continue; }
-      if (svg.includes('NaN') || svg.includes('undefined')) fail(`scene ${id}/${phase} produced NaN/undefined`);
-      if (!svg.includes('<svg')) fail(`scene ${id}/${phase} not svg`);
+      let dflt;
+      try { dflt = scenes.sceneSVG(id, phase); } catch (e) { fail(`scene ${id}/${phase} threw: ${e.message}`); }
+      if (dflt && (dflt.includes('NaN') || dflt.includes('undefined'))) fail(`scene ${id}/${phase} produced NaN/undefined`);
+      const variants = new Set();
+      for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+        let svg;
+        try { svg = scenes.sceneSVG(id, phase, season); } catch (e) { fail(`scene ${id}/${phase}/${season} threw: ${e.message}`); continue; }
+        if (svg.includes('NaN') || svg.includes('undefined')) fail(`scene ${id}/${phase}/${season} produced NaN/undefined`);
+        if (!svg.includes('<svg')) fail(`scene ${id}/${phase}/${season} not svg`);
+        variants.add(svg);
+      }
+      if (variants.size < 4) fail(`scene ${id}/${phase}: the four seasons are not visibly distinct (${variants.size} variants)`);
     }
   }
   for (const spot of ADVENTURE_SPOTS) {
@@ -1307,6 +1356,128 @@ async function main() {
     fail('camera checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('camera: the scene and pose become a keepsake card, kept in the album on the record');
+
+  /* 28. the turning year: each season has its own quest chain, its own finds
+     out on adventures, its own contest class and its own look in every room */
+  try {
+    if (engine.nextSeasonId('spring') !== 'summer') fail('spring should turn to summer');
+    if (engine.nextSeasonId('summer') !== 'autumn') fail('summer should turn to autumn');
+    if (engine.nextSeasonId('autumn') !== 'winter') fail('autumn should turn to winter');
+    if (engine.nextSeasonId('winter') !== 'spring') fail('winter should turn to spring');
+
+    const seasonRoster = engine.storeRoster('2026-05-05');
+    const sp = engine.candidateToPet(seasonRoster[0], { name: 'Season', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(sp);
+    const seasonNow = engine.seasonState(sp);
+    if (!seasonIds.includes(seasonNow.id)) fail(`seasonState returned an unknown season ${seasonNow.id}`);
+    const daysLeft = engine.seasonDaysLeft(sp);
+    if (!(daysLeft >= 1 && daysLeft <= 93)) fail(`seasonDaysLeft out of range: ${daysLeft}`);
+    const fullChain = engine.seasonQuests(sp);
+    if (fullChain.length !== seasonNow.quests.length) fail('seasonQuests should return the whole chain');
+    if (!fullChain[0].unlocked) fail('the first quest of the season should be open');
+    if (fullChain[1].unlocked) fail('the second quest should wait for the first');
+
+    /* the chain counts only what happens during this season, in order */
+    const sp2 = engine.candidateToPet(seasonRoster[1], { name: 'Fresh', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(sp2);
+    sp2.seasons = { active: seasonNow.id, completed: [], progress: {}, baseline: null };
+    const firstQuest = seasonNow.quests[0];
+    if (firstQuest.track === 'cozyHour') sp2.counters.cozyMinutes = 500;
+    else sp2.counters[firstQuest.track] = 50;
+    const freshChain = engine.seasonQuests(sp2);
+    if (freshChain[0].current !== 0) fail('counters from before the season should not count toward the chain');
+    if (!freshChain[0].unlocked || freshChain[1].unlocked) fail('a fresh chain should open only its first quest');
+    if (firstQuest.track === 'cozyHour') sp2.counters.cozyMinutes = (sp2.seasons.baseline.cozyMinutes || 0) + 60;
+    else sp2.counters[firstQuest.track] = (sp2.seasons.baseline[firstQuest.track] || 0) + firstQuest.need;
+    const stepped = engine.seasonQuests(sp2);
+    if (!stepped[0].complete) fail('meeting the ask should complete the first quest');
+    if (!stepped[1].unlocked) fail('completing a quest should open the next in the chain');
+    const claimed = engine.claimSeasonQuests(sp2);
+    if (!claimed.length || claimed[0].id !== firstQuest.id) fail('claimSeasonQuests should return the newly finished quest');
+    if (engine.claimSeasonQuests(sp2).length) fail('a claimed quest should not be claimed twice');
+    if (!(sp2.seasons.completed || []).includes(firstQuest.id)) fail('a claimed quest should be recorded as done');
+
+    /* a later quest stays shut while the one before it is unfinished */
+    const sp3 = engine.candidateToPet(seasonRoster[2], { name: 'Order', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(sp3);
+    sp3.seasons = { active: seasonNow.id, completed: [], progress: {}, baseline: null };
+    engine.seasonState(sp3);
+    const q2 = seasonNow.quests[1];
+    if (q2.track === 'cozyHour') sp3.counters.cozyMinutes = (sp3.seasons.baseline.cozyMinutes || 0) + 60;
+    else sp3.counters[q2.track] = (sp3.seasons.baseline[q2.track] || 0) + q2.need;
+    const ordered = engine.seasonQuests(sp3);
+    if (ordered[0].complete) fail('skipping ahead should not complete the first quest');
+    if (ordered[1].complete) fail('a quest behind an unfinished one should stay waiting');
+
+    /* when the season turns, the chain starts fresh */
+    sp2.seasons.active = engine.nextSeasonId(seasonNow.id);
+    const turned = engine.seasonState(sp2);
+    if (turned.id !== seasonNow.id) fail('seasonState should follow the real date');
+    if (!sp2.seasons.baseline || typeof sp2.seasons.baseline !== 'object') fail('a new season should snapshot a fresh baseline');
+    if (engine.seasonQuests(sp2)[0].current !== 0) fail('a new season should start its chain from zero');
+
+    /* every season leaves its own find on every adventure path */
+    for (const season of seasonIds) {
+      for (const spot of ADVENTURE_SPOTS) {
+        const f = engine.seasonalAdventureFind(spot.id, season);
+        if (typeof f !== 'string' || !f.length) fail(`seasonalAdventureFind(${spot.id}, ${season}) missing`);
+      }
+    }
+    if (engine.seasonalAdventureFind('nowhere', 'spring') !== null) fail('unknown spot should give no seasonal find');
+
+    const advPet = engine.candidateToPet(seasonRoster[3], { name: 'Rambler', owner: { id: 'o1', name: 'Sam' } });
+    engine.tick(advPet);
+    if (!engine.sendAdventure(advPet, 'meadow')) fail('could not send a pet on an adventure');
+    let report = null;
+    for (let i = 0; i < 8 && engine.adventureWaiting(advPet); i++) {
+      const moment = engine.adventureMoment(advPet);
+      const r = engine.respondToAdventure(advPet, moment.choices[0].id);
+      if (r && r.done) report = r.report;
+    }
+    if (!report) fail('the adventure did not finish with a report');
+    else {
+      const expected = engine.seasonalAdventureFind('meadow', report.season);
+      if (!expected) fail('the adventure report did not name a season');
+      else if (!(report.finds || []).includes(expected)) fail('the adventure should bring home the seasonal find');
+      if (report.seasonalFind !== expected) fail('the report should name its seasonal find');
+    }
+
+    /* the ring holds each season's own class beside the standing three */
+    for (const c of SEASONAL_CLASSES) {
+      const cls = engine.contestClassById(c.id);
+      if (!cls || cls.id !== c.id) fail(`contestClassById could not find ${c.id}`);
+      if (!engine.seasonalClassFor(c.season) || engine.seasonalClassFor(c.season).id !== c.id) fail(`seasonalClassFor(${c.season}) should be ${c.id}`);
+      const forSeason = engine.contestClassesForSeason(c.season);
+      if (!forSeason.find((x) => x.id === c.id)) fail(`the ring in ${c.season} should include ${c.id}`);
+      if (forSeason.length !== 4) fail(`the ring in ${c.season} should hold three standing classes and one seasonal, got ${forSeason.length}`);
+      const criteria = engine.contestCriteriaFor(c.id);
+      if (!Array.isArray(criteria) || criteria.length !== 4) fail(`contestCriteriaFor(${c.id}) should return its four criteria`);
+      const routine = engine.contestRoutine(advPet, c.id);
+      if (!routine || !routine.rows || routine.rows.length !== 4) fail(`seasonal routine ${c.id} should have four rows`);
+      else {
+        if (routine.max !== 100) fail(`seasonal routine ${c.id} max should be 100, got ${routine.max}`);
+        for (const row of routine.rows) {
+          if (!row.label || !row.line || row.line.length < 8) fail(`seasonal routine ${c.id} row ${row.id} is missing its judge line`);
+          if (row.points < 0 || row.points > row.max) fail(`seasonal routine ${c.id} row ${row.id} out of range`);
+        }
+      }
+      const res = engine.runContest(advPet, c.id);
+      if (!res || !res.className) fail(`runContest could not run the seasonal class ${c.id}`);
+    }
+
+    /* photographs keep the season they were taken in */
+    const shimPhoto2 = path.join(shimDir, 'photo_shim2.mjs');
+    fs.writeFileSync(shimPhoto2, `export * from '${SRC}/photo.js';\n`);
+    const photo2 = await import('file://' + shimPhoto2);
+    const cardBreed = BREEDS.find((b) => b.id === sp.breed);
+    const springCard = photo2.photoCardSVG(cardBreed, sp, { sceneId: 'garden', phase: 'day', dayPart: 'day', dateLabel: 'today', season: 'spring' });
+    const winterCard = photo2.photoCardSVG(cardBreed, sp, { sceneId: 'garden', phase: 'day', dayPart: 'day', dateLabel: 'today', season: 'winter' });
+    if (springCard === winterCard) fail('a photograph taken in another season should wear that season');
+    if (springCard.includes('undefined') || winterCard.includes('undefined')) fail('a seasonal photograph produced undefined');
+  } catch (e) {
+    fail('season checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('seasons turn: own quest chains, finds, contest classes and a different look in every room');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
