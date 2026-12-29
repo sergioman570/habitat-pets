@@ -1584,7 +1584,7 @@ async function main() {
      motion is respected in CSS and in the scripts */
   try {
     const audioSrc = read('audio.js');
-    const cssSrc30 = read('styles.css');
+    const cssSrc30 = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
     const screensSrc30 = read('screens.js');
     const appSrc30 = read('app.js');
     const uiSrc30 = read('ui.js');
