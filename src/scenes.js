@@ -93,9 +93,9 @@ function seasonOfDate(d) {
 }
 
 function scatter(count, fn) {
-  let s = '';
-  for (let i = 0; i < count; i++) s += fn(i);
-  return s;
+  const list = [];
+  for (let i = 0; i < count; i++) list.push(fn(i));
+  return list;
 }
 
 const LEAF_COLS = ['#c9752f', '#b8562c', '#d99a3a', '#8f5a2c'];

@@ -1116,8 +1116,9 @@ async function main() {
       for (const f of expectedFinds) {
         if (!report.finds.includes(f)) fail(`the report should carry ${f} home`);
       }
+      const seasonalFind = engine.seasonalAdventureFind('meadow', report.season);
       for (const f of report.finds) {
-        if (!expectedFinds.includes(f)) fail(`the report brought home ${f} which no choice gave`);
+        if (!expectedFinds.includes(f) && f !== seasonalFind) fail(`the report brought home ${f} which no choice gave`);
       }
       for (const c of chosenDefs) {
         if (!report.story.includes(c.choice.story)) fail('the story should include what your choice made happen');
