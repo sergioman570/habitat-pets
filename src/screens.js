@@ -2336,7 +2336,7 @@ function openHerbariumPage(breed, entry) {
 
 export function accountScreen(ctx) {
   const { account, pets } = ctx;
-  const isOwner = account?.role === 'owner';
+  const access = S.accountAccess(account);
   return {
     title: 'Account',
     sub: account ? `@${esc(account.handle)}` : 'Not signed in',
@@ -2346,12 +2346,18 @@ export function accountScreen(ctx) {
           <div style="width:52px;height:52px;border-radius:50%;background:var(--cream-deep);display:grid;place-items:center;color:var(--clay)">${icon('user')}</div>
           <div class="grow">
             <div style="font-weight:700;font-size:16px">${esc(account?.name || 'Guest')}</div>
-            <div class="tiny faint">@${esc(account?.handle || 'guest')} \u00b7 ${isOwner ? 'Owner account' : 'Local account'}</div>
+            <div class="tiny faint">@${esc(account?.handle || 'guest')} \u00b7 ${esc(access.label)}</div>
           </div>
-          ${isOwner ? chip('Everything', 'sun') : chip('Free', 'sage')}
+          ${access.demo ? chip('Demo account', 'demo') : chip('Local account', 'sage')}
         </div>
-        ${isOwner ? `<div class="banner banner--note" style="margin-top:12px">${icon('info')}<div>This is the owner account. It has access to everything and pays for nothing. Nothing in Habitat Pets costs anything, for anyone.</div></div>` : ''}
-        ${account?.localOnly ? `<div class="tiny faint" style="margin-top:10px">Saved on this device only. The data shape is ready for a backend; there isn't one yet.</div>` : ''}
+        ${access.demo ? `<div class="banner banner--demo" style="margin-top:12px">${icon('info')}<div><b>Demo account.</b> ${esc(access.summary)}</div></div>` : `<div class="tiny faint" style="margin-top:10px">${esc(access.summary)}</div>`}
+      </div>
+
+      <div class="section-title">What this account can do</div>
+      <div class="card pad">
+        ${access.rows.map((r) => `<div class="settingrow" style="align-items:flex-start">
+          <div class="grow"><div class="settingrow__t">${esc(r.label)}</div><div class="settingrow__s">${esc(r.detail)}</div></div>
+        </div>`).join('')}
       </div>
 
       <div class="section-title">Your pets <small>${pets.length}</small></div>
@@ -2414,6 +2420,7 @@ export function settingRow(title, sub, control) {
 export function settingsScreen(ctx) {
   const s = S.settings();
   const pet = ctx.pet;
+  const seam = S.crossingSeam();
   return {
     title: 'Settings',
     sub: 'Sound, time, honesty',
@@ -2446,18 +2453,19 @@ export function settingsScreen(ctx) {
 
       <div class="section-title">The Habitat link</div>
       <div class="card pad">
-        <div class="settingrow" style="border-bottom:none">
+        <div class="settingrow">
           <div class="grow">
             <div class="settingrow__t">One pet, one record</div>
             <div class="settingrow__s">Pets cross between Habitat's pet store and here as the same pet. Care state travels with them, and every crossing is logged on the record.</div>
           </div>
+          ${chip(seam.label, seam.mode === 'original' ? 'sage' : 'sun')}
         </div>
         <div class="settingrow">
           <div class="grow">
-            <div class="settingrow__t">The pet itself crosses</div>
-            <div class="settingrow__s">When off, a copy crosses and the original stays here. This is the one seam that controls it${ctx.account?.role === 'owner' ? ' \u2014 and you are the owner, so it is yours to flip' : ''}.</div>
+            <div class="settingrow__t">The crossing seam</div>
+            <div class="settingrow__s">${esc(seam.detail)} ${esc(seam.controlledBy)} The switch, the preview of what crosses and a diff against the stored pet all live on the Habitat link screen.</div>
           </div>
-          <button class="switch" role="switch" aria-checked="${S.CROSSING.petCrossesItself}" data-toggle="crossing" aria-label="Pet itself crosses"></button>
+          <button class="btn btn--sm btn--ghost" id="open-link">${icon('swap')} Open</button>
         </div>
       </div>
 
@@ -2468,14 +2476,9 @@ export function settingsScreen(ctx) {
       <div class="tiny faint center" style="margin:18px 0 6px">Habitat Pets \u00b7 local-first \u00b7 no payments, no store, nothing for sale</div>
     `,
     mount: (root) => {
+      root.querySelector('#open-link')?.addEventListener('click', () => ctx.go('link'));
       root.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
         const key = b.dataset.toggle;
-        if (key === 'crossing') {
-          S.CROSSING.petCrossesItself = !S.CROSSING.petCrossesItself;
-          b.setAttribute('aria-checked', String(S.CROSSING.petCrossesItself));
-          toast(S.CROSSING.petCrossesItself ? 'The pet itself crosses.' : 'A copy crosses; the original stays here.', { kind: 'care' });
-          return;
-        }
         const v = b.getAttribute('aria-checked') !== 'true';
         b.setAttribute('aria-checked', String(v));
         S.setSetting(key, v);
@@ -2634,9 +2637,19 @@ export function openExportSheet(ctx) {
 
 /* ---------------------------------------------------------------- CROSSING */
 
+function diffValueText(v) {
+  if (v === null || v === undefined) return 'not set';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
 export function crossingScreen(ctx) {
   const { pet, account } = ctx;
-  const mode = S.CROSSING.petCrossesItself ? 'original' : 'copy';
+  const seam = S.crossingSeam();
+  const canFlip = S.canFlipCrossing(account);
+  const access = S.accountAccess(account);
+  const preview = pet ? S.crossingPreview(pet) : null;
+  const mode = seam.mode;
   return {
     title: 'The Habitat link',
     sub: pet ? `${esc(pet.name)} and the pet store next door` : 'Pets pass between here and the store',
@@ -2656,12 +2669,28 @@ export function crossingScreen(ctx) {
         <div class="tiny" style="line-height:1.6">A pet adopted in Habitat arrives here as the same pet: same name, same record, same care state, same ribbons. They can go back and return again. Every crossing is written on the pet's record so the history travels too.</div>
         <div class="row" style="gap:8px;margin-top:12px">
           <span class="chip ${mode === 'original' ? 'chip--sage' : 'chip--sun'}">${mode === 'original' ? 'The pet itself crosses' : 'A copy crosses'}</span>
-          ${account?.role === 'owner' ? `<span class="chip chip--sun">owner setting</span>` : ''}
+          <span class="chip chip--demo">${access.demo ? 'demo owner' : 'local account'}</span>
         </div>
       </div>
 
-      ${pet ? `
+      <div class="section-title">The crossing seam <small>one setting, one switch</small></div>
       <div class="card pad">
+        <div class="settingrow" style="align-items:flex-start">
+          <div class="grow">
+            <div class="settingrow__t">${esc(seam.label)}</div>
+            <div class="settingrow__s">${esc(seam.detail)}</div>
+          </div>
+          ${canFlip
+            ? `<button class="switch" role="switch" aria-checked="${S.CROSSING.petCrossesItself}" data-toggle="crossing" aria-label="Pet itself crosses"></button>`
+            : `<span class="chip ${mode === 'original' ? 'chip--sage' : 'chip--sun'}">${mode === 'original' ? 'The pet itself crosses' : 'A copy crosses'}</span>`}
+        </div>
+        <div class="tiny faint" style="margin-top:10px;line-height:1.55">${canFlip
+          ? 'You are signed in as the demo owner account, so this seam is yours to flip. It is saved with the rest of the app on this device and applies to every crossing.'
+          : `Only the demo owner account can flip the seam. You are signed in as ${esc(account?.name || 'a guest')}${account?.handle ? ` (@${esc(account.handle)})` : ''}; you can see the setting here and send pets across under it.`}</div>
+      </div>
+
+      ${pet && preview ? `
+      <div class="card pad" style="margin-top:14px">
         <div class="row" style="gap:12px">
           <div class="petcard__av" style="width:56px;height:56px;background:${mix(breedById(pet.breed).coat.base, '#ffffff', 0.72)}">${petAvatar(pet)}</div>
           <div class="grow">
@@ -2672,8 +2701,42 @@ export function crossingScreen(ctx) {
         <div class="tiny faint" style="margin-top:10px">${(pet.crossings || []).length} crossing${(pet.crossings || []).length === 1 ? '' : 's'} logged on this record.</div>
       </div>
 
+      <div class="section-title">What crosses <small>${esc(preview.modeLabel)}</small></div>
+      <div class="card pad">
+        <div class="tiny faint" style="margin-bottom:10px;line-height:1.55">The exact record the store receives: every field below goes, with any difference from the stored pet shown in the diff underneath.</div>
+        <dl class="kv">
+          ${preview.crosses.map((c) => `<dt>${esc(c.label)}</dt><dd>${esc(c.summary)}</dd>`).join('')}
+        </dl>
+        <details style="margin-top:12px">
+          <summary class="tiny" style="cursor:pointer;font-weight:650;color:var(--clay-deep)">Show the exact JSON that crosses</summary>
+          <textarea class="input" rows="7" readonly style="margin-top:8px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11px;min-height:150px">${esc(JSON.stringify(preview.record, null, 1))}</textarea>
+        </details>
+      </div>
+
+      <div class="section-title">Diff against the stored pet <small>${preview.changes.length} field${preview.changes.length === 1 ? '' : 's'} changed</small></div>
+      <div class="card pad">
+        <div class="stack" style="gap:8px">
+          ${preview.changes.map((ch) => `<div class="crossdiff">
+            <div class="crossdiff__path">${esc(ch.path)}</div>
+            <div class="tiny" style="line-height:1.5"><span class="faint">stored:</span> ${esc(diffValueText(ch.before))}</div>
+            <div class="tiny" style="line-height:1.5"><span class="faint">crossing:</span> ${esc(diffValueText(ch.after))}</div>
+          </div>`).join('')}
+        </div>
+        <div class="tiny faint" style="margin-top:10px;line-height:1.55">Everything else crosses exactly as stored: ${preview.unchangedKeys.map((k) => esc(S.crossingFieldLabel(k).toLowerCase())).join(', ')}.</div>
+      </div>
+
+      <div class="section-title">What stays here</div>
+      <div class="card pad">
+        <div class="stack" style="gap:10px">
+          ${preview.stays.map((s) => `<div>
+            <div style="font-weight:650;font-size:13.5px">${esc(s.label)}</div>
+            <div class="tiny faint" style="line-height:1.5">${esc(s.detail)}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+
       <div class="section-title">Pass to the store</div>
-      <div class="tiny faint" style="margin-bottom:10px;line-height:1.55">Produces the exact record the store ingests. ${mode === 'original' ? 'Under the current setting the pet itself crosses.' : 'Under the current setting a copy crosses and this one stays here.'}</div>
+      <div class="tiny faint" style="margin-bottom:10px;line-height:1.55">${mode === 'original' ? 'Under the current seam the pet itself crosses. The record stored here is marked as away at the store.' : 'Under the current seam a copy crosses and this stored pet stays here.'}</div>
       <button class="btn btn--primary btn--block" id="cross-out">${icon('swap')} ${mode === 'original' ? 'Send them across' : 'Send a copy across'}</button>
       <button class="btn btn--ghost btn--block" style="margin-top:8px" id="cross-import">${icon('upload')} Bring one in</button>
 
@@ -2694,6 +2757,13 @@ export function crossingScreen(ctx) {
       </div>
     `,
     mount: (root) => {
+      root.querySelector('[data-toggle="crossing"]')?.addEventListener('click', () => {
+        const res = S.setCrossingMode(!S.CROSSING.petCrossesItself, ctx.account);
+        if (!res.ok) { toast(res.error, { kind: 'care' }); return; }
+        sfx('tap');
+        toast(res.mode === 'original' ? 'The pet itself crosses.' : 'A copy crosses; the original stays here.', { kind: 'care' });
+        ctx.rerenderSoft();
+      });
       root.querySelector('#cross-out')?.addEventListener('click', () => {
         if (!pet) return;
         const { mode: m, record } = S.prepareCrossing(pet);
@@ -2703,7 +2773,7 @@ export function crossingScreen(ctx) {
           title: 'Ready to cross',
           sub: `${m === 'original' ? 'The pet itself' : 'A copy'} went across. Logged on the record.`,
           body: `<textarea class="input" rows="7" readonly style="padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11px;min-height:150px">${esc(JSON.stringify(record, null, 2))}</textarea>
-            <div class="tiny faint" style="margin-top:10px">Hand this to the store, or copy it. The same record coming back lands as the same pet.</div>`,
+            <div class="tiny faint" style="margin-top:10px">${m === 'original' ? 'Your stored record is now marked as away at the store.' : 'Your stored pet stayed here.'} Hand this to the store, or copy it. The same record coming back lands as the same pet.</div>`,
           onMount: (body) => {
             body.querySelector('textarea')?.addEventListener('click', async (e) => {
               e.target.select();
@@ -2919,8 +2989,8 @@ export function signInScreen(ctx) {
       </div>
 
       <div class="card pad">
-        <button class="btn btn--primary btn--block" id="as-owner">${icon('user')} Continue as Sam <span class="chip chip--sun" style="margin-left:6px">owner</span></button>
-        <div class="tiny faint center" style="margin-top:8px">The owner account has access to everything and pays for nothing. Nothing here costs anything.</div>
+        <button class="btn btn--primary btn--block" id="as-owner">${icon('user')} Continue as ${esc(S.DEMO_ACCOUNT.name)} <span class="chip chip--demo" style="margin-left:6px">demo owner</span></button>
+        <div class="tiny faint center" style="margin-top:8px;line-height:1.55">${esc(S.accountAccess(S.DEMO_ACCOUNT).summary)} It can try every pet and item (so can any account), add seed pets, and switch the crossing seam. Nothing costs anything; there is no real sign-in.</div>
       </div>
 
       ${others.length ? `<div class="section-title">Or sign in</div>
@@ -2999,7 +3069,7 @@ function noPetScreenHTML(account, ctx) {
     <div class="tiny" style="line-height:1.65">Needs drift on the real clock, so a pet you leave alone will get hungry and a bit scruffy. They never die and are never lost &mdash; a good meal, a wash and some company always brings them back. Growth happens in real days. There is a demo clock in Settings if you want to see it now.</div>
   </div>
   ${seeds ? `<div class="section-title">Or start with a demo pet</div>
-  <div class="tiny faint" style="margin-bottom:8px">These come pre-made on the owner account, clearly labelled as seed pets.</div>
+  <div class="tiny faint" style="margin-bottom:8px">These come pre-made on the demo owner account, clearly labelled as seed pets.</div>
   <div class="stack">
     <button class="listrow" id="seed-pet">
       <div class="listrow__ic">${icon('sparkle')}</div>

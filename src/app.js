@@ -31,11 +31,11 @@ const TABS = [
 
 const MORE_LINKS = [
   { id: 'unlocks', label: 'Unlocked by play', icon: 'gift', sub: 'Toys, scenes, accessories earned' },
-  { id: 'link', label: 'The Habitat link', icon: 'swap', sub: 'Crossings and the record shape' },
+  { id: 'link', label: 'The Habitat link', icon: 'swap', sub: 'Crossing seam, preview and record shape' },
   { id: 'journal', label: 'Their history', icon: 'clock', sub: 'Everything that has happened' },
   { id: 'profile', label: 'Pet profile', icon: 'paw', sub: 'Traits, lineage, ribbons, tricks' },
-  { id: 'account', label: 'Account', icon: 'user', sub: 'Pets and data' },
-  { id: 'settings', label: 'Settings', icon: 'settings', sub: 'Sound, demo clock, the link seam' },
+  { id: 'account', label: 'Account', icon: 'user', sub: 'Pets, data and access' },
+  { id: 'settings', label: 'Settings', icon: 'settings', sub: 'Sound, demo clock, display' },
 ];
 
 const app = {
@@ -313,6 +313,7 @@ function topbarHTML(screen) {
         <div class="topbar__title">${esc(screen.title || 'Habitat Pets')}</div>
         ${screen.sub ? `<div class="topbar__sub">${screen.sub}</div>` : ''}
       </div>
+      ${account?.demo ? `<span class="chip chip--demo" title="Demo owner account">Demo</span>` : ''}
       <button class="btn btn--icon btn--ghost btn--sm" id="more-btn" aria-label="More">${icon('settings')}</button>
     </div>
   </header>`;

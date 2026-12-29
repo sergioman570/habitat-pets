@@ -1500,7 +1500,7 @@ export const ENCOUNTER_KINDS = {
   adopted: { how: 'Adopted and brought home', where: 'Habitat pet store, then the front door, then home' },
   crossed: { how: 'Crossed in from Habitat', where: 'The crossing gate between Habitat and here' },
   imported: { how: 'Came in as a record', where: 'A record carried in from somewhere else' },
-  seeded: { how: 'Seed pet from the demo account', where: 'The demo shelf on the owner account' },
+  seeded: { how: 'Seed pet from the demo account', where: 'The demo shelf on the demo owner account' },
 };
 
 /* a note the household (or the one you just met) made at the time */

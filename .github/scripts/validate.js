@@ -1480,6 +1480,105 @@ async function main() {
   }
   ok('seasons turn: own quest chains, finds, contest classes and a different look in every room');
 
+  /* 29. the owner demo and the crossing seam: labelled plainly, switchable in
+     one place, and previewed with an exact diff against the stored pet */
+  try {
+    const shimLink = path.join(shimDir, 'store_link_shim.mjs');
+    fs.writeFileSync(shimLink, `export * from '${SRC}/store.js';\n`);
+    const linkStore = await import('file://' + shimLink);
+
+    /* the demo owner account is labelled as a demo and its access stated plainly */
+    const demo = linkStore.DEMO_ACCOUNT;
+    if (!demo || demo.demo !== true) fail('the owner account should be flagged as a demo');
+    if (demo.role !== 'owner') fail('the demo owner account should keep the owner role');
+    if (!demo.notes || demo.notes.length < 30) fail('the demo account should carry a plain note about what it is');
+    const demoAccess = linkStore.accountAccess({ ...demo });
+    if (!demoAccess.demo || demoAccess.label !== 'Demo owner account') fail('accountAccess should label the demo owner account as a demo');
+    if (!demoAccess.summary || demoAccess.summary.length < 20) fail('the demo account needs a plain summary');
+    if (!Array.isArray(demoAccess.rows) || demoAccess.rows.length < 3) fail('the demo account access should be stated in rows');
+    const accessText = demoAccess.rows.map((r) => `${r.label} ${r.detail}`).join(' ').toLowerCase();
+    for (const word of ['seed', 'seam', 'pay', 'local']) {
+      if (!accessText.includes(word)) fail(`the demo account access should plainly mention "${word}"`);
+    }
+    const localAccess = linkStore.accountAccess({ id: 'owner_x', name: 'X', handle: 'x', role: 'caregiver' });
+    if (localAccess.demo) fail('a local account should not be labelled demo');
+    if (!localAccess.rows.some((r) => /owner/i.test(r.label + r.detail))) fail('a local account should say what belongs to the owner');
+
+    /* the seeded owner account on a fresh state is labelled demo */
+    try { linkStore.init(); } catch (e) {}
+    const seeded = linkStore.getState().accounts.find((a) => a.id === demo.id);
+    if (!seeded || seeded.demo !== true) fail('the seeded owner account should be labelled as a demo');
+    if (!seeded.notes || !/demo/i.test(seeded.notes)) fail('the seeded owner account should say plainly that it is a demo');
+
+    /* only the demo owner can flip the seam, and the seam is saved in state */
+    const owner = { ...demo };
+    const caregiver = { id: 'owner_local', name: 'Local', handle: 'local', role: 'caregiver' };
+    if (!linkStore.canFlipCrossing(owner)) fail('the demo owner should be able to flip the seam');
+    if (linkStore.canFlipCrossing(caregiver)) fail('a local account should not be able to flip the seam');
+    if (linkStore.setCrossingMode(false, caregiver).ok) fail('a local account should not flip the seam');
+    if (!linkStore.CROSSING.shouldSendOriginal()) fail('a refused flip should not change the seam');
+    const flipped = linkStore.setCrossingMode(false, owner);
+    if (!flipped.ok || flipped.mode !== 'copy') fail('the demo owner should be able to set the seam to a copy');
+    if (linkStore.CROSSING.shouldSendOriginal()) fail('setting the seam to copy should make shouldSendOriginal false');
+    if (linkStore.getState().crossing.petCrossesItself !== false) fail('the seam setting should be saved in state');
+    if (linkStore.crossingSeam().mode !== 'copy') fail('crossingSeam should report the copy mode');
+    if (!/copy/i.test(linkStore.crossingSeam().label)) fail('crossingSeam should label the copy mode plainly');
+
+    const linkRoster = engine.storeRoster('2026-10-10');
+    const linkPet = engine.candidateToPet(linkRoster[0], { name: 'Crossy', owner: { id: demo.id, name: demo.name } });
+    engine.tick(linkPet);
+    engine.addPhoto(linkPet, { image: 'data:image/png;base64,AAAA', sceneId: 'home', dateLabel: 'Oct 10' });
+
+    const beforeJson = JSON.stringify(linkPet);
+    const copyPreview = linkStore.crossingPreview(linkPet);
+    if (JSON.stringify(linkPet) !== beforeJson) fail('the crossing preview should not touch the stored pet');
+    if (!copyPreview || copyPreview.mode !== 'copy') fail('the crossing preview should follow the copy seam');
+    if (copyPreview.record.crossing.mode !== 'copy') fail('the crossing record should say it is a copy');
+    if (copyPreview.record.home.habitat !== 'habitat-store') fail('the crossing record should be marked as going to the store');
+    if (copyPreview.record === linkPet) fail('the crossing record should be its own copy');
+
+    const changedPaths = copyPreview.changes.map((c) => c.path);
+    if (!changedPaths.includes('home.habitat')) fail('the diff should show the home habitat change');
+    if (!changedPaths.includes('crossing')) fail('the diff should show the transit crossing field');
+    const habitatChange = copyPreview.changes.find((c) => c.path === 'home.habitat');
+    if (!habitatChange || habitatChange.before !== 'habitat-pets' || habitatChange.after !== 'habitat-store') fail('the home habitat diff should show stored -> crossing');
+    const crossingChange = copyPreview.changes.find((c) => c.path === 'crossing');
+    if (!crossingChange || crossingChange.before !== null || !crossingChange.after || crossingChange.after.from !== 'habitat-pets') fail('the crossing field diff should show it was not set and where it goes');
+
+    const crossKeys = copyPreview.crosses.map((c) => c.key);
+    for (const k of ['name', 'breed', 'care', 'ribbons', 'tricks', 'contest', 'photos', 'seasons', 'crossings']) {
+      if (!crossKeys.includes(k)) fail(`the what-crosses list should include ${k}`);
+    }
+    if (!copyPreview.crosses.every((c) => c.label && c.summary)) fail('every crossed field should have a plain label and summary');
+    if (!copyPreview.unchangedKeys.includes('name') || !copyPreview.unchangedKeys.includes('care') || !copyPreview.unchangedKeys.includes('ribbons')) fail('unchanged fields should stay in the unchanged list');
+    if (copyPreview.unchangedKeys.includes('home')) fail('the changed home field should not be listed as unchanged');
+    if (!Array.isArray(copyPreview.stays) || copyPreview.stays.length < 2) fail('the preview should say what stays here');
+    if (!copyPreview.stays.map((s) => s.detail).join(' ').toLowerCase().includes('stays here')) fail('the copy preview should say the stored pet stays here');
+    if (!linkStore.crossingFieldLabel('care') || linkStore.crossingFieldLabel('care') === 'care') fail('record fields should have readable labels');
+
+    /* in copy mode the stored pet keeps its home */
+    const copyPet = JSON.parse(beforeJson);
+    linkStore.completeCrossingOut(copyPet);
+    if (copyPet.home.habitat !== 'habitat-pets') fail('in copy mode the stored pet should stay in Habitat Pets');
+    if (!(copyPet.counters.crossings > linkPet.counters.crossings)) fail('a crossing should still be logged on the stored pet');
+    if (!/copy/i.test(copyPet.crossings[0].note)) fail('the copy crossing log should say a copy went');
+
+    /* the original seam: the pet itself crosses */
+    linkStore.setCrossingMode(true, owner);
+    const originalPreview = linkStore.crossingPreview(linkPet);
+    if (originalPreview.mode !== 'original' || originalPreview.record.crossing.mode !== 'original') fail('the seam should switch the crossing preview to the pet itself');
+    if (!originalPreview.stays.map((s) => s.detail).join(' ').toLowerCase().includes('away at the store')) fail('the original preview should say the stored record is marked as away');
+    const originalPet = JSON.parse(beforeJson);
+    linkStore.completeCrossingOut(originalPet);
+    if (originalPet.home.habitat !== 'habitat-store') fail('when the pet itself crosses, the stored record should be marked as away at the store');
+    if (!/same pet/i.test(originalPet.crossings[0].note)) fail('the original crossing log should say it is the same pet');
+    /* restore the seam so the rest of the app starts as before */
+    linkStore.setCrossingMode(true, owner);
+  } catch (e) {
+    fail('owner demo and crossing seam checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('owner demo labelled with its access, crossing seam switchable in one place with a preview and diff');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }
