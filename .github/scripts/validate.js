@@ -427,7 +427,8 @@ async function main() {
     'trainingCueScore', 'trainingRewardScore', 'trainingRepScore', 'finishTrainingSession',
     'herbariumNote', 'makeEncounter', 'bookState', 'photoAlbum', 'addPhoto', 'removePhoto',
     'nextSeasonId', 'seasonDaysLeft', 'seasonState', 'seasonalAdventureFind', 'claimSeasonQuests',
-    'contestClassById', 'contestCriteriaFor', 'seasonalClassFor', 'contestClassesForSeason'];
+    'contestClassById', 'contestCriteriaFor', 'seasonalClassFor', 'contestClassesForSeason',
+    'returnAccount', 'settleBackIn', 'absenceLabel'];
   for (const fn of required) if (typeof engine[fn] !== 'function') fail(`engine.${fn} missing`);
   ok('engine exports complete');
 
@@ -1678,6 +1679,88 @@ async function main() {
     fail('motion, sound and haptics checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
   }
   ok('motion, sound and haptics: tuned synth, a sound and beat per care action, haptics and reduced motion');
+
+  /* 31. a gentle return after days away: a short kind account, no guilt, and
+     one quick tap back to comfort */
+  try {
+    if (typeof engine.LONG_ABSENCE_MS !== 'number' || engine.LONG_ABSENCE_MS < 12 * 3600000 || engine.LONG_ABSENCE_MS > 48 * 3600000) {
+      fail(`LONG_ABSENCE_MS should be about a day, got ${engine.LONG_ABSENCE_MS}`);
+    }
+    const DAY = 24 * 60 * 60 * 1000;
+    if (!/day/.test(engine.absenceLabel(DAY))) fail('absenceLabel should call one day a day');
+    if (!/three days/.test(engine.absenceLabel(3 * DAY))) fail('absenceLabel should call three days three days');
+    if (!/week/.test(engine.absenceLabel(9 * DAY))) fail('absenceLabel should call a week or more weeks');
+    for (const k of ['welcomeBack', 'welcomeBackLow', 'welcomeBackGood', 'settleIn']) {
+      if (!Array.isArray(SPEECH[k]) || SPEECH[k].length < 2) fail(`speech bucket ${k} is missing`);
+    }
+
+    const retRoster = engine.storeRoster('2026-11-11');
+    const homePet = engine.candidateToPet(retRoster[0], { name: 'Homecoming', owner: { id: 'o1', name: 'Sam' } });
+    homePet.care.lastTick = engine.petNow(homePet) - 3 * DAY;
+    homePet.care.lastSeen = homePet.care.lastTick;
+    const awayRes = engine.tick(homePet);
+    if (!(awayRes.advancedMs > 2.9 * DAY)) fail('a three day gap should advance three days');
+    if (!awayRes.events.some((e) => e.type === 'returned')) fail('a long absence should raise the returned event');
+    for (const k of ['hunger', 'thirst', 'cleanliness', 'energy', 'happiness', 'bond']) {
+      if (!(homePet.care.needs[k] >= 0)) fail(`need ${k} went negative in a long absence`);
+    }
+    if (!(homePet.care.needs.hunger >= 3 && homePet.care.needs.thirst >= 3 && homePet.care.needs.cleanliness >= 5)) {
+      fail('a long absence should leave the pet at honest floors, not below them');
+    }
+
+    const curSeason = engine.seasonForDate(new Date(engine.petNow(homePet)));
+    homePet.seasons = { active: engine.nextSeasonId(curSeason), completed: [], progress: {} };
+    engine.sendAdventure(homePet, 'meadow');
+    const account = engine.returnAccount(homePet, { awayMs: awayRes.advancedMs, events: awayRes.events });
+    if (!account || !account.greeting || !account.doing || !account.needsLine || !account.quickLine) fail('returnAccount should give a short account');
+    if (account.name !== homePet.name) fail('the return account should name the pet');
+    if (!/day/.test(account.duration)) fail('the return account should say how long it was');
+    if (!account.lowNeeds.includes('hungry') || !account.lowNeeds.includes('sleepy')) fail('the return account should notice when a pet is hungry or sleepy');
+    if (!account.notes.some((n) => n.kind === 'season')) fail('the return account should mention the season turning');
+    if (!account.notes.some((n) => n.kind === 'adventure')) fail('the return account should mention a waiting adventure note');
+    const retText = `${account.greeting} ${account.doing} ${account.needsLine} ${account.quickLine} ${account.notes.map((n) => n.text).join(' ')}`.toLowerCase();
+    for (const bad of ['neglect', 'abandon', 'starving', 'your fault', 'how could you', 'shame', 'guilty', 'punish', 'scold']) {
+      if (retText.includes(bad)) fail(`the return account should never guilt or scold (found "${bad}")`);
+    }
+    if (!/tap/.test(account.quickLine) || !/meal/.test(account.quickLine)) fail('the return account should point to the one-tap way back');
+
+    /* growing up while away is mentioned kindly */
+    const growPet = engine.candidateToPet(retRoster[1], { name: 'Sprout', owner: { id: 'o1', name: 'Sam' } });
+    growPet.times.createdAt = engine.petNow(growPet) - 3 * DAY;
+    growPet.stage = 'newborn';
+    growPet.care.lastTick = engine.petNow(growPet) - 2 * DAY;
+    const growRes = engine.tick(growPet);
+    if (!growRes.events.some((e) => e.type === 'growth')) fail('an absence across a growth stage should report growth');
+    const growAccount = engine.returnAccount(growPet, { awayMs: growRes.advancedMs, events: growRes.events });
+    if (!growAccount.notes.some((n) => n.kind === 'growth' && /grew/i.test(n.text))) fail('the return account should mention growing up kindly');
+
+    /* the one-tap way back: ordinary care actions that put the pet right */
+    const beforeNeeds = { ...homePet.care.needs };
+    const settle = engine.settleBackIn(homePet);
+    if (!settle || !Array.isArray(settle.steps) || settle.steps.length < 4) fail('settleBackIn should report the care steps');
+    if (!settle.steps.includes('feed') || !settle.steps.includes('water')) fail('settleBackIn should include a meal and a drink');
+    if (!settle.steps.includes('nap')) fail('settleBackIn should let a tired pet rest');
+    const after = homePet.care.needs;
+    if (!(after.hunger > beforeNeeds.hunger + 20)) fail('settleBackIn should feed the pet properly');
+    if (!(after.thirst > beforeNeeds.thirst + 20)) fail('settleBackIn should water the pet');
+    if (!(after.cleanliness > beforeNeeds.cleanliness + 20)) fail('settleBackIn should clean the pet');
+    if (!(after.energy > beforeNeeds.energy + 20)) fail('settleBackIn should restore a tired pet');
+    if (!(after.happiness > beforeNeeds.happiness + 10)) fail('settleBackIn should lift the mood');
+    for (const k of Object.keys(after)) if (after[k] > 100 || after[k] < 0) fail(`settleBackIn pushed ${k} out of range`);
+    if (!homePet.journal.some((e) => /settled/i.test(e.text))) fail('settling back in should be noted kindly on the record');
+
+    /* the return sheet is wired from the app and never shows a scolding meter */
+    const screensSrc31 = read('screens.js');
+    const appSrc31 = read('app.js');
+    if (!/export function openWelcomeBack/.test(screensSrc31)) fail('the welcome back sheet is missing');
+    if (!appSrc31.includes('openWelcomeBack(')) fail('the app should open the welcome back sheet');
+    if (!appSrc31.includes('LONG_ABSENCE_MS')) fail('the app should use the long absence threshold');
+    if (!appSrc31.includes('returnAccount(')) fail('the app should build the return account');
+    if (!appSrc31.includes('settleBackIn(') && !screensSrc31.includes('settleBackIn(')) fail('settling back in should be reachable from the UI');
+  } catch (e) {
+    fail('gentle return checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('gentle return: a short kind account after days away and one quick tap back to comfort');
 
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);

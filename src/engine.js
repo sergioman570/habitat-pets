@@ -1865,6 +1865,85 @@ export function greetingFor(pet, phase) {
   return { line, nameUse, mood, personality: p.label, tier: memoryTier(pet) };
 }
 
+/* ------------------------------------------------------------ returning after time away */
+/* Coming back after days away should feel like a warm welcome, not a report
+   card. The account is short, in the pet's own voice, built from what really
+   happened while you were gone, and never scolds. The way back is one tap. */
+export const LONG_ABSENCE_MS = 24 * 60 * 60 * 1000;
+
+export function absenceLabel(ms) {
+  const day = 24 * 60 * 60 * 1000;
+  const days = Math.floor(Math.max(0, ms) / day);
+  if (days >= 7) {
+    const weeks = Math.floor(days / 7);
+    return weeks === 1 ? 'a week' : `${weeks} weeks`;
+  }
+  if (days >= 1) {
+    return ['', 'a day', 'two days', 'three days', 'four days', 'five days', 'six days'][Math.min(6, days)];
+  }
+  const hours = Math.floor(Math.max(0, ms) / (60 * 60 * 1000));
+  return hours <= 1 ? 'a little while' : `${hours} hours`;
+}
+
+export function returnAccount(pet, opts = {}) {
+  const away = Math.max(0, Number(opts.awayMs) || 0);
+  const events = Array.isArray(opts.events) ? opts.events : [];
+  const n = pet.care.needs;
+  const nowSeason = seasonForDate(new Date(petNow(pet)));
+  const prevSeason = pet.seasons && pet.seasons.active;
+  const season = SEASONS.find((s) => s.id === nowSeason) || SEASONS[0];
+  const grew = events.find((e) => e && e.type === 'growth');
+  const trick = favouriteOf(pet, 'trick');
+  const doing = trick
+    ? `Mostly I napped in my spot, did my rounds of the room, and practised ${labelFor('trick', trick)} a little.`
+    : 'Mostly I napped in my spot, did my rounds of the room, and watched the window.';
+  const low = [];
+  if (n.hunger < 35) low.push('hungry');
+  if (n.thirst < 35) low.push('thirsty');
+  if (n.cleanliness < 40) low.push('dusty');
+  if (n.energy < 25) low.push('sleepy');
+  const notes = [];
+  if (grew) {
+    const stageLabel = STAGES[grew.stage] ? STAGES[grew.stage].label.toLowerCase() : String(grew.stage || 'bigger');
+    notes.push({ kind: 'growth', text: `I grew while you were away. I am ${stageLabel} now, and still the same me.` });
+  }
+  if (prevSeason && prevSeason !== nowSeason) {
+    notes.push({ kind: 'season', text: `The season turned too. It is ${season.name} now \u2014 ${season.coming || season.theme}` });
+  }
+  if (pet.adventure) {
+    const spot = ADVENTURE_SPOTS.find((s) => s.id === pet.adventure.spotId);
+    notes.push({ kind: 'adventure', text: `A note from ${spot ? spot.name : 'the path'} is still waiting for you.` });
+  }
+  return {
+    name: pet.name,
+    long: away >= LONG_ABSENCE_MS,
+    awayMs: away,
+    duration: absenceLabel(away),
+    greeting: pick(SPEECH.welcomeBack),
+    doing,
+    needsLine: low.length ? pick(SPEECH.welcomeBackLow) : pick(SPEECH.welcomeBackGood),
+    lowNeeds: low,
+    notes,
+    quickLine: 'One tap settles it: a proper meal, fresh water, a wash, a cuddle, and a nap if they are sleepy.',
+  };
+}
+
+/* the quick way back after time away: ordinary care actions in one go */
+export function settleBackIn(pet) {
+  const before = { ...pet.care.needs };
+  const fave = favouriteOf(pet, 'food');
+  const meal = fave === 'kibble' || fave === 'wet' ? fave : 'wet';
+  const steps = [];
+  careFeed(pet, meal); steps.push('feed');
+  careWater(pet); steps.push('water');
+  const wash = pet.care.needs.cleanliness < 55;
+  careGroom(pet, wash ? 'wash' : 'brush'); steps.push(wash ? 'wash' : 'brush');
+  carePet(pet); carePet(pet); steps.push('pet');
+  if (pet.care.needs.energy < 35) { careSleep(pet); steps.push('nap'); }
+  pushJournal(pet, 'care', `You came back and settled ${pet.name} back in: a meal, fresh water, a ${wash ? 'wash' : 'brush'} and a cuddle.`);
+  return { steps, meal, wash, before, after: { ...pet.care.needs } };
+}
+
 /* ------------------------------------------------------------ export / import */
 
 export function exportPet(pet) {

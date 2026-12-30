@@ -17,6 +17,7 @@ import {
   homeScreen, storeScreen, contestsScreen, adventuresScreen, bookScreen,
   accountScreen, settingsScreen, signInScreen, petProfileScreen, crossingScreen,
   unlocksScreen, journalScreen, openExportSheet, openImportSheet, petAvatar, openTrainSheet, playCareBeat,
+  openWelcomeBack,
 } from './screens.js';
 
 /* ---------------------------------------------------------------- state */
@@ -79,7 +80,8 @@ function boot() {
   if (!app.account) {
     app.route = 'signin';
   }
-  render();
+  if (app.account && currentPet()) onReturn();
+  else render();
   startTickLoop();
   window.addEventListener('resize', debounce(() => softRender(), 220));
   document.addEventListener('visibilitychange', () => {
@@ -121,6 +123,7 @@ function reloadSession() {
     app.route = 'home';
   }
   render();
+  if (app.account && currentPet()) onReturn();
 }
 
 function currentPet() {
@@ -178,35 +181,40 @@ function settleSeasonQuests(pet) {
 function onReturn() {
   const pet = currentPet();
   if (!pet) return;
-  const away = E.petNow(pet) - (pet.care.lastSeen || E.petNow(pet));
   const res = E.tick(pet);
+  const longAway = res.advancedMs >= E.LONG_ABSENCE_MS;
+  const backReport = longAway ? E.returnAccount(pet, { awayMs: res.advancedMs, events: res.events }) : null;
   pet.care.lastSeen = E.petNow(pet);
   S.savePet(pet, app.account);
 
-  for (const ev of res.events) {
-    if (ev.type === 'growth') {
-      const stage = ev.stage;
-      S.save(true);
-      openSheet({
-        title: `${pet.name} grew up`,
-        sub: `Now ${(stage || '').toLowerCase()}.`,
-        body: `<div class="stage" style="aspect-ratio:1/1;background:var(--cream-deep);margin-bottom:12px">
-          <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:72%">${petSVG(breedById(pet.breed), { stageId: stage, mood: 'happy' })}</div></div>
-        </div>
-        <div class="tiny" style="line-height:1.6">${esc(pick(SPEECH.stageUp))}</div>`,
-      });
-      sfx('levelup');
-      haptic('success');
-      confetti(20);
+  if (!longAway) {
+    for (const ev of res.events) {
+      if (ev.type === 'growth') {
+        const stage = ev.stage;
+        S.save(true);
+        openSheet({
+          title: `${pet.name} grew up`,
+          sub: `Now ${(stage || '').toLowerCase()}.`,
+          body: `<div class="stage" style="aspect-ratio:1/1;background:var(--cream-deep);margin-bottom:12px">
+            <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:72%">${petSVG(breedById(pet.breed), { stageId: stage, mood: 'happy' })}</div></div>
+          </div>
+          <div class="tiny" style="line-height:1.6">${esc(pick(SPEECH.stageUp))}</div>`,
+        });
+        sfx('levelup');
+        haptic('success');
+        confetti(20);
+      }
     }
   }
   if (res.advancedMs > 1000 * 60 * 30) {
-    const mood = E.overallMood(pet);
     E.noteVisit(pet);
-    if (mood === 'sad' || mood === 'hungry') {
-      petNotice(pet, E.moodLine(pet), { mood: 'care' });
-    } else if (E.isDemoClock(pet) === false) {
-      petNotice(pet, E.greetingLine(pet), { mood: 'care' });
+    if (!longAway) {
+      const mood = E.overallMood(pet);
+      if (mood === 'sad' || mood === 'hungry') {
+        petNotice(pet, E.moodLine(pet), { mood: 'care' });
+      } else if (E.isDemoClock(pet) === false) {
+        petNotice(pet, E.greetingLine(pet), { mood: 'care' });
+      }
     }
   }
   if (E.adventureWaiting(pet)) {
@@ -225,6 +233,11 @@ function onReturn() {
   }
   if (settleSeasonQuests(pet)) S.savePet(pet, app.account);
   softRender();
+  if (backReport) {
+    openWelcomeBack(makeCtx(), backReport);
+    sfx('chime');
+    haptic('success');
+  }
 }
 
 /* ---------------------------------------------------------------- render */
@@ -387,6 +400,7 @@ function bindTopbar() {
           closeSheet();
           app.route = 'home';
           render();
+          onReturn();
         }));
         body.querySelector('#add-another')?.addEventListener('click', () => { closeSheet(); app.route = 'adopt'; render(); });
       },

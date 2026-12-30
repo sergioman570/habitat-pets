@@ -1509,8 +1509,8 @@ export const SPEECH = {
     'My legs have stopped being interested in standing.',
   ],
   sad: [
-    'You were gone a long while. I kept the door in my eyeline.',
-    'I am fine. I am just going to sit facing slightly away for a bit.',
+    'A bit of a quiet day. A sit-down or a game would put me right.',
+    'I am fine. I am just going to sit here for a bit.',
     'Come and sit with me. You don\u2019t have to say anything.',
   ],
   happy: [
@@ -1605,6 +1605,27 @@ export const SPEECH = {
     'Something has changed. I am the same, though. Mostly.',
   ],
   nameLearned: ['That is me. I know that is me.', 'I heard it. I heard it in your voice.'],
+
+  /* ---------- coming back after days away: kind, never a telling-off ---------- */
+  welcomeBack: [
+    'You\u2019re back. I kept the place warm. Mostly by lying in it.',
+    'Oh good, you. I have been holding the fort and doing my rounds.',
+    'Hello you. I had a few long naps and kept an eye on the door.',
+  ],
+  welcomeBackLow: [
+    'I could do with a meal, a drink and a brush, but I am fine \u2014 really.',
+    'A bit peckish and a bit dusty. Nothing a proper meal will not put right.',
+    'I am ready for a proper meal and a sit-down with you.',
+  ],
+  welcomeBackGood: [
+    'I am in good shape and very glad you are here.',
+    'Everything is still standing and I feel fine.',
+  ],
+  settleIn: [
+    'Oh. That is better. I am going to curl up for a bit now.',
+    'Much better. Thank you. I will be right here.',
+    'A full bowl, a warm wash and you. That is the whole list.',
+  ],
 
   /* ---------- memory: things this pet has learned about its caregiver ----------
      Placeholders are filled from the pet's own memory: {you} is the caregiver's

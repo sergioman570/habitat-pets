@@ -293,6 +293,50 @@ function todayCard(pet) {
   </div>`;
 }
 
+/* ---------------------------------------------------------------- RETURNING */
+
+/* coming back after days away: a short, kind account from the pet and one
+   quick tap that settles them back in with ordinary care */
+export function openWelcomeBack(ctx, report) {
+  const { pet } = ctx;
+  if (!pet || !report) return;
+  const breed = breedById(pet.breed);
+  openSheet({
+    title: 'Welcome back',
+    sub: `${pet.name} \u00b7 ${report.duration}`,
+    body: `
+      <div class="stage" style="aspect-ratio:400/260;margin-bottom:12px">
+        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id)}
+        <div style="position:absolute;left:50%;bottom:3%;width:44%;transform:translateX(-50%)">
+          ${petSVG(breed, { stageId: pet.stage, mood: 'content', label: pet.name, sleeping: E.isAsleep(pet) })}
+        </div>
+      </div>
+      <div class="welcomeback-voice">${esc(report.greeting)}</div>
+      <div class="tiny" style="line-height:1.6;margin-top:8px">${esc(report.doing)}</div>
+      ${report.notes && report.notes.length ? `<div class="card pad" style="margin-top:12px;padding:10px 12px">
+        ${report.notes.map((n) => `<div class="tiny" style="line-height:1.55">${esc(n.text || n)}</div>`).join('')}
+      </div>` : ''}
+      <div class="banner banner--note" style="margin-top:12px">${icon('heart')}<div>${esc(report.needsLine)} ${esc(report.quickLine)}</div></div>
+    `,
+    actions: [
+      { label: 'Good to be back' },
+      {
+        label: 'Settle back in',
+        variant: 'primary',
+        onClick: () => {
+          E.settleBackIn(pet);
+          ctx.save();
+          ctx.rerenderSoft();
+          sfx('happy');
+          haptic('success');
+          petNotice(pet, pick(SPEECH.settleIn), { mood: 'care' });
+          toast('A proper meal, fresh water, a wash and a cuddle. Everything is put right.', { kind: 'good' });
+        },
+      },
+    ],
+  });
+}
+
 /* ---------- home mount ---------- */
 
 function mountHome(root, ctx) {
