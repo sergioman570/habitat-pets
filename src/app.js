@@ -119,7 +119,7 @@ function reloadSession() {
   app.petId = app.pets[0]?.id || null;
   if (!app.account) {
     app.route = 'signin';
-  } else if (!app.pets.length && app.route !== 'adopt') {
+  } else if (app.route === 'signin' || (!app.pets.length && app.route !== 'adopt')) {
     app.route = 'home';
   }
   render();
