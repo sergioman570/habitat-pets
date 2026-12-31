@@ -8,6 +8,7 @@ import { photoCardSVG, PHOTO_CARD } from './photo.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, meterHTML, chip,
   copyToClipboard, download, confetti, timeAgo, fmtClock, fmtDate, ordSuffix, pct,
+  announce, trapFocus,
 } from './ui.js';
 import { sfx, haptic } from './audio.js';
 import {
@@ -100,7 +101,7 @@ export function homeScreen(ctx) {
     <div class="pet-hero">
       <div class="stage" id="stage" style="aspect-ratio:400/260">
         ${sceneSVG(pet.home?.scene || 'home', phase, E.seasonState(pet).id)}
-        <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
+        <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" role="button" tabindex="0" aria-label="Pet ${esc(pet.name)}" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
              style="position:absolute;left:50%;bottom:2%;width:52%;z-index:2">
           <div class="pet-turn">
             ${petSVG(breedById(pet.breed), {
@@ -124,7 +125,7 @@ export function homeScreen(ctx) {
           ${E.isDemoClock(pet) ? chip('Demo', 'demo') : ''}
           ${pet.flags?.seeded ? chip('Seed pet', 'sun') : ''}
         </div>
-        <div class="pet-hero__bubble" id="pet-bubble">${esc(greet.line)}</div>
+        <div class="pet-hero__bubble" id="pet-bubble" role="button" tabindex="0" aria-live="polite" aria-atomic="true" aria-label="Hear another thing ${esc(pet.name)} might say">${esc(greet.line)}</div>
       </div>
     </div>
 
@@ -184,8 +185,8 @@ export function homeScreen(ctx) {
 }
 
 function careButton(act, ic, label, urgent) {
-  return `<button class="carebtn carebtn--${act} ${urgent ? 'is-urgent' : ''}" data-care="${act}">
-    ${urgent ? '<span class="carebtn__dot"></span>' : ''}
+  return `<button class="carebtn carebtn--${act} ${urgent ? 'is-urgent' : ''}" type="button" data-care="${act}" aria-label="${esc(label)}${urgent ? ', needs attention' : ''}">
+    ${urgent ? '<span class="carebtn__dot" aria-hidden="true"></span>' : ''}
     ${icon(ic)}
     <span>${label}</span>
   </button>`;
@@ -350,9 +351,17 @@ function mountHome(root, ctx) {
   const bubbleLines = E.petSpeechLines(pet);
   let bubbleIdx = 0;
   if (bubble) {
-    bubble.addEventListener('click', () => {
-      bubbleIdx = (bubbleIdx + 1) % bubbleLines.length;
-      bubble.textContent = bubbleLines[bubbleIdx];
+    const nextLine = () => {
+      const pool = E.petSpeechLines(pet);
+      bubbleIdx = (bubbleIdx + 1) % pool.length;
+      bubble.textContent = pool[bubbleIdx] || E.moodLine(pet);
+    };
+    bubble.addEventListener('click', nextLine);
+    bubble.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      sfx('tap');
+      nextLine();
     });
     // slowly rotate pet-voiced lines while the screen is open, including
     // the things this pet has learned about you
@@ -370,14 +379,24 @@ function mountHome(root, ctx) {
     }, 16000);
   }
 
-  // petting by pointer / touch
+  // petting by pointer / touch, or by keyboard on the focused pet
   let petTapAt = 0;
+  const petThePet = (x, y) => {
+    const now = Date.now();
+    if (now - petTapAt < 900) return;
+    petTapAt = now;
+    doPetting(root, ctx, { clientX: x, clientY: y });
+  };
   if (wrap) {
     wrap.addEventListener('pointerdown', (e) => {
-      const now = Date.now();
-      if (now - petTapAt < 900) return;
-      petTapAt = now;
-      doPetting(root, ctx, e);
+      petThePet(e.clientX, e.clientY);
+    });
+    wrap.addEventListener('keydown', (e) => {
+      if (e.target !== wrap) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      const r = wrap.getBoundingClientRect();
+      petThePet(r.left + r.width / 2, r.top + r.height * 0.5);
     });
   }
 
@@ -866,9 +885,12 @@ function refreshMeters(root, pet) {
     if (!m) return;
     const fill = m.querySelector('.meter__fill');
     const val = m.querySelector('.meter__val');
+    const v = Math.round(pet.care.needs[k]);
     if (fill) fill.style.width = `${pct(pet.care.needs[k])}%`;
-    if (val) val.textContent = Math.round(pet.care.needs[k]);
+    if (val) val.textContent = v;
     m.classList.toggle('is-low', pet.care.needs[k] < 25);
+    m.setAttribute('aria-valuenow', String(v));
+    m.setAttribute('aria-label', `${NEED_META[k]?.label || k}: ${v} out of 100${pet.care.needs[k] < 25 ? ', low' : ''}`);
   });
 }
 
@@ -1051,11 +1073,16 @@ export function openTrainSheet(ctx, root) {
    what teaches the trick. */
 
 let courseCleanup = null;
+let courseTrap = null;
 
 function closeCourse() {
   if (courseCleanup) {
     try { courseCleanup(); } catch (e) {}
     courseCleanup = null;
+  }
+  if (courseTrap) {
+    try { courseTrap(); } catch (e) {}
+    courseTrap = null;
   }
 }
 
@@ -1094,7 +1121,7 @@ function startTrainingCourse(ctx, trickId) {
     </div>
     <div class="course-panel">
       <div class="course-steps" id="course-steps"></div>
-      <div class="course-guide" id="course-guide"></div>
+      <div class="course-guide" id="course-guide" role="status" aria-live="polite" aria-atomic="true"></div>
       <div class="course-bar" id="course-bar" hidden>
         <div class="course-bar__track">
           <div class="course-bar__sweet" id="course-sweet"></div>
@@ -1163,6 +1190,12 @@ function startTrainingCourse(ctx, trickId) {
     subEl.textContent = `${pet.name} \u00b7 level ${lvl}${prog.maxed ? ' \u00b7 known perfectly' : ` \u00b7 practice ${prog.progress}/${prog.need}`}`;
   };
 
+  const focusCourseAction = () => {
+    const b = actionsEl.querySelector('button');
+    if (!b) return;
+    try { b.focus({ preventScroll: true }); } catch (e) { try { b.focus(); } catch (e2) {} }
+  };
+
   const updateSteps = () => {
     const order = [['place', 'Place'], ['cue', 'Cue'], ['reward', 'Reward']];
     const cur = state.phase === 'place' ? 0 : state.phase === 'watch' ? 1 : state.phase === 'response' ? 2 : 3;
@@ -1198,20 +1231,22 @@ function startTrainingCourse(ctx, trickId) {
     placePetAt(0.16, 0.8);
     tellEl.textContent = '';
     barEl.hidden = true;
-    guideEl.innerHTML = `Drag ${esc(pet.name)} onto the mat to place them. <span class="tiny faint">Placement is part of the rep.</span>`;
-    actionsEl.innerHTML = '';
+    guideEl.innerHTML = `Drag ${esc(pet.name)} onto the mat, or use the button below. <span class="tiny faint">Placement is part of the rep.</span>`;
+    actionsEl.innerHTML = `<button class="btn btn--ghost btn--block" type="button" data-course-act="place">Place ${esc(pet.name)} on the mat</button>`;
     updateSteps();
     updateReps();
     updateHeader();
+    focusCourseAction();
   };
 
   const startWatch = () => {
     state.phase = 'watch';
     guideEl.innerHTML = `Watch ${esc(pet.name)}. Give the cue when the tells say they are still and waiting for you.`;
-    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="cue">Give the cue \u2014 &ldquo;${esc(trick.cue)}&rdquo;</button>`;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" type="button" data-course-act="cue">Give the cue \u2014 &ldquo;${esc(trick.cue)}&rdquo;</button>`;
     updateSteps();
     barEl.hidden = true;
     setTell('settling');
+    focusCourseAction();
   };
 
   const tryPlace = () => {
@@ -1253,8 +1288,9 @@ function startTrainingCourse(ctx, trickId) {
     showPet('content');
     tellEl.textContent = courseTellLine('winding');
     guideEl.innerHTML = `Watch the hold. Tap <b>Reward</b> while ${esc(pet.name)} is holding the trick \u2014 not before, not after.`;
-    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="reward">Reward ${esc(pet.name)}</button>`;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" type="button" data-course-act="reward">Reward ${esc(pet.name)}</button>`;
     updateSteps();
+    focusCourseAction();
   };
 
   const completeRep = (rewardTiming) => {
@@ -1289,9 +1325,10 @@ function startTrainingCourse(ctx, trickId) {
       <div class="tiny faint" style="margin-top:4px">${esc(courseTellLine(cueKey))} ${esc(courseTellLine(rewardKey))}</div>
     </div>`;
     const last = state.reps.length >= REP_TOTAL;
-    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" data-course-act="${last ? 'finish' : 'next'}">${last ? 'Finish the course' : 'Next rep'}</button>`;
+    actionsEl.innerHTML = `<button class="btn btn--primary btn--block" type="button" data-course-act="${last ? 'finish' : 'next'}">${last ? 'Finish the course' : 'Next rep'}</button>`;
     updateSteps();
     updateReps();
+    focusCourseAction();
   };
 
   const giveCue = () => {
@@ -1390,7 +1427,11 @@ function startTrainingCourse(ctx, trickId) {
     const b = e.target.closest('[data-course-act]');
     if (!b) return;
     const act = b.dataset.courseAct;
-    if (act === 'cue') giveCue();
+    if (act === 'place') {
+      if (state.phase !== 'place') return;
+      placePetAt(MAT.x, MAT.y);
+      tryPlace();
+    } else if (act === 'cue') giveCue();
     else if (act === 'reward') giveReward();
     else if (act === 'next') nextRep();
     else if (act === 'finish') finishCourse();
@@ -1467,6 +1508,10 @@ function startTrainingCourse(ctx, trickId) {
   showPet('content');
   placePetAt(0.16, 0.8);
   startPlace();
+  courseTrap = trapFocus(host, {
+    onEscape: () => host.querySelector('#course-x')?.click(),
+    initial: actionsEl.querySelector('button') || host.querySelector('#course-x'),
+  });
 }
 
 /* teach the pet its own name — a recognition round */
@@ -1488,7 +1533,7 @@ export function openNameGame(ctx) {
       <div class="teach-options" id="teach-opts">
         ${setName.map((n) => `<button class="teach-opt" data-name="${esc(n)}">${esc(n)}</button>`).join('')}
       </div>
-      <div class="tiny faint center" style="margin-top:12px" id="teach-fb">Say it warmly. Twice is better than once.</div>`,
+      <div class="tiny faint center" style="margin-top:12px" id="teach-fb" role="status" aria-live="polite" aria-atomic="true">Say it warmly. Twice is better than once.</div>`,
     onMount: (body) => {
       body.querySelectorAll('[data-name]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -1538,11 +1583,11 @@ export function storeScreen(ctx) {
   </div>
 
   <div class="row wrap" style="gap:6px;margin-bottom:12px" id="store-filters">
-    <div class="seg">
-      ${['all', 'dog', 'cat', 'monkey'].map((k) => `<button class="seg__btn ${state.kind === k ? 'is-on' : ''}" data-kind="${k}">${k === 'all' ? 'Everyone' : KINDS[k].plural}</button>`).join('')}
+    <div class="seg" role="group" aria-label="Filter by kind">
+      ${['all', 'dog', 'cat', 'monkey'].map((k) => `<button class="seg__btn ${state.kind === k ? 'is-on' : ''}" type="button" data-kind="${k}" aria-pressed="${state.kind === k}">${k === 'all' ? 'Everyone' : KINDS[k].plural}</button>`).join('')}
     </div>
-    <div class="seg">
-      ${['all', 'free', 'paid'].map((t) => `<button class="seg__btn ${state.tier === t ? 'is-on' : ''}" data-tier="${t}">${t === 'all' ? 'All' : t === 'free' ? 'Open' : 'Rare'}</button>`).join('')}
+    <div class="seg" role="group" aria-label="Filter by rarity">
+      ${['all', 'free', 'paid'].map((t) => `<button class="seg__btn ${state.tier === t ? 'is-on' : ''}" type="button" data-tier="${t}" aria-pressed="${state.tier === t}">${t === 'all' ? 'All' : t === 'free' ? 'Open' : 'Rare'}</button>`).join('')}
     </div>
   </div>
 
@@ -1556,12 +1601,16 @@ export function storeScreen(ctx) {
     html,
     mount: (root) => {
       root.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
-        ctx.storeFilter = { ...(ctx.storeFilter || {}), kind: b.dataset.kind };
+        const kind = b.dataset.kind;
+        ctx.storeFilter = { ...(ctx.storeFilter || {}), kind };
         sfx('page'); ctx.rerender();
+        document.querySelector(`#main [data-kind="${kind}"]`)?.focus();
       }));
       root.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => {
-        ctx.storeFilter = { ...(ctx.storeFilter || {}), tier: b.dataset.tier };
+        const tier = b.dataset.tier;
+        ctx.storeFilter = { ...(ctx.storeFilter || {}), tier };
         sfx('page'); ctx.rerender();
+        document.querySelector(`#main [data-tier="${tier}"]`)?.focus();
       }));
       root.querySelectorAll('[data-cand]').forEach((b) => b.addEventListener('click', () => {
         const cand = candidates.find((c) => c.candidateId === b.dataset.cand);
@@ -1798,7 +1847,7 @@ function runContestNow(classId, ctx) {
     title: result.className,
     sub: `${esc(pet.name)} \u00b7 ${esc(result.rankBefore)} class \u00b7 the judge is watching`,
     body: `
-      <div class="judge-card" id="judge-rows">
+      <div class="judge-card" id="judge-rows" aria-live="polite" aria-atomic="false">
         ${rows.map((r, i) => `<div class="judge-row is-pending" data-row="${i}">
           <div class="judge-row__head">
             <span class="judge-row__label">${esc(r.label)}</span>
@@ -1912,6 +1961,7 @@ function showContestResult(body, sheet, result, pet, classId, ctx) {
     const done = el('<button class="btn btn--primary btn--block" type="button">Done</button>');
     done.addEventListener('click', () => { closeSheet(); ctx.rerenderSoft(); });
     actions.appendChild(done);
+    try { done.focus({ preventScroll: true }); } catch (e) {}
   }
   ctx.rerenderSoft();
 }
@@ -2126,7 +2176,7 @@ export function openWalk(ctx) {
       <div class="grow"><div class="listrow__t">${esc(r.name)}</div><div class="listrow__s">${esc(r.blurb)} \u00b7 about ${r.minutes} min</div></div>
       ${icon('chev', 'listrow__chev')}
     </button>`).join('')}</div>
-    <div class="tiny faint" style="margin-top:12px;line-height:1.6">A walk is hands-on: slide a finger along the path and ${esc(pet.name)} walks with it. There is no timer and no penalty if you stop early.</div>`,
+    <div class="tiny faint" style="margin-top:12px;line-height:1.6">A walk is hands-on: slide a finger along the path (or use the left and right arrow keys) and ${esc(pet.name)} walks with it. There is no timer and no penalty if you stop early.</div>`,
     onMount: (body) => {
       body.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => {
         const route = WALK_ROUTES.find((r) => r.id === b.dataset.route);
@@ -2155,30 +2205,30 @@ function startWalk(ctx, route) {
   closeWalk();
   const phase = phaseFor(pet);
   const breed = breedById(pet.breed);
-  const host = el(`<div class="walk-host" id="walk-host" role="dialog" aria-modal="true" aria-label="Walking with ${esc(pet.name)}">
+  const host = el(`<div class="walk-host" id="walk-host" role="dialog" aria-modal="true" aria-label="Walking with ${esc(pet.name)}" tabindex="-1">
     <div class="walk-top">
-      <button class="btn btn--icon btn--ghost btn--sm" id="walk-x" aria-label="Leave the walk">${icon('x')}</button>
+      <button class="btn btn--icon btn--ghost btn--sm" id="walk-x" type="button" aria-label="Leave the walk">${icon('x')}</button>
       <div class="grow">
         <div class="walk-title">Walking with ${esc(pet.name)}</div>
         <div class="walk-sub">${esc(route.name)} \u00b7 ${esc(route.blurb)}</div>
       </div>
     </div>
-    <div class="walk-stage" id="walk-stage">
+    <div class="walk-stage" id="walk-stage" tabindex="0" role="group" aria-label="Walk path. Drag along the path, or use the left and right arrow keys to walk with ${esc(pet.name)}.">
       ${walkSceneSVG(phase)}
-      <div class="walk-pet" id="walk-pet">${petSVG(breed, {
+      <div class="walk-pet" id="walk-pet" aria-hidden="true">${petSVG(breed, {
         stageId: pet.stage, mood: 'happy',
         accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
         label: pet.name,
       })}</div>
-      <div class="walk-say" id="walk-say"></div>
-      <div class="walk-touch" id="walk-touch" hidden></div>
+      <div class="walk-say" id="walk-say" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div class="walk-touch" id="walk-touch" hidden aria-hidden="true"></div>
     </div>
     <div class="walk-panel">
       <div class="row row--between tiny faint" style="margin-bottom:6px"><span id="walk-pct">0%</span><span>${esc(route.name)}</span></div>
-      <div class="meter__track" style="height:8px"><div class="meter__fill" id="walk-fill" style="width:0%;background:var(--sage)"></div></div>
-      <div class="walk-tip" id="walk-tip">Slide a finger along the path and ${esc(pet.name)} will walk with it.</div>
+      <div class="meter__track" role="progressbar" aria-label="Walk progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:8px"><div class="meter__fill" id="walk-fill" style="width:0%;background:var(--sage)"></div></div>
+      <div class="walk-tip" id="walk-tip">Slide a finger along the path (or use the left and right arrow keys) and ${esc(pet.name)} will walk with it.</div>
       <div class="walk-finds" id="walk-finds"></div>
-      <button class="btn btn--primary btn--block" id="walk-home" hidden>Head home</button>
+      <button class="btn btn--primary btn--block" id="walk-home" type="button" hidden>Head home</button>
     </div>
   </div>`);
   document.body.appendChild(host);
@@ -2188,11 +2238,13 @@ function startWalk(ctx, route) {
   const petEl = host.querySelector('#walk-pet');
   const pctEl = host.querySelector('#walk-pct');
   const fillEl = host.querySelector('#walk-fill');
+  const trackEl = fillEl.parentElement;
   const tipEl = host.querySelector('#walk-tip');
   const findsEl = host.querySelector('#walk-finds');
   const sayEl = host.querySelector('#walk-say');
   const homeBtn = host.querySelector('#walk-home');
   const touchEl = host.querySelector('#walk-touch');
+  let untrap = null;
 
   const state = { x: 0.1, targetX: 0.1, progress: 0, done: false, finds: [], stopIdx: 0, dragging: false };
   const STOPS = [28, 58, 86];
@@ -2256,6 +2308,20 @@ function startWalk(ctx, route) {
   st.addEventListener('pointermove', onMove);
   st.addEventListener('pointerup', onUp);
   st.addEventListener('pointercancel', onUp);
+  st.addEventListener('keydown', (e) => {
+    if (state.done) return;
+    let dir = 0;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dir = -1;
+    else return;
+    e.preventDefault();
+    state.targetX = Math.max(0.08, Math.min(0.92, state.targetX + dir * 0.12));
+    touchEl.hidden = false;
+    touchEl.style.left = `${state.targetX * 100}%`;
+  });
+  st.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') touchEl.hidden = true;
+  });
 
   let last = performance.now();
   let raf = 0;
@@ -2275,6 +2341,7 @@ function startWalk(ctx, route) {
       petEl.style.left = `${Math.round(state.x * 100)}%`;
       pctEl.textContent = `${Math.round(state.progress)}%`;
       fillEl.style.width = `${state.progress}%`;
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(state.progress)));
 
       /* the pet pauses at each interesting thing on the way, one at a time */
       if (state.stopIdx < STOPS.length && state.progress >= STOPS[state.stopIdx]) {
@@ -2298,14 +2365,20 @@ function startWalk(ctx, route) {
     if (rerender) {
       sfx('page');
       ctx.rerenderSoft();
+      try { document.getElementById('main')?.focus({ preventScroll: true }); } catch (e) {}
     }
   };
 
   walkCleanup = () => {
+    if (untrap) { try { untrap(); } catch (e) {} untrap = null; }
     cancelAnimationFrame(raf);
     if (document.body.contains(host)) host.remove();
     document.body.style.overflow = '';
   };
+  untrap = trapFocus(host, {
+    onEscape: () => leave(true),
+    initial: st,
+  });
 
   host.querySelector('#walk-x').addEventListener('click', () => leave(true));
 
@@ -2610,8 +2683,8 @@ export function settingsScreen(ctx) {
         S.setSetting(key, v);
         if (key === 'sound') { sfx('tap'); ctx.applySound(); }
         haptic('soft');
-        if (key === 'reducedMotion') { ctx.applyMotion(); ctx.rerenderSoft(); }
-        if (key === 'showMeters') ctx.rerenderSoft();
+        if (key === 'reducedMotion') { ctx.applyMotion(); ctx.rerenderSoft(); root.querySelector(`[data-toggle="${key}"]`)?.focus(); }
+        if (key === 'showMeters') { ctx.rerenderSoft(); root.querySelector(`[data-toggle="${key}"]`)?.focus(); }
       }));
       root.querySelectorAll('[data-clock]').forEach((b) => b.addEventListener('click', () => {
         const hrs = Number(b.dataset.clock);
@@ -3265,6 +3338,7 @@ export function openScenePicker(ctx) {
         E.noteScene(pet, b.dataset.scene);
         if (b.dataset.scene === 'garden') pet.counters.gardenVisits = (pet.counters.gardenVisits || 0) + 1;
         ctx.save(); closeSheet(); sfx('page'); ctx.rerender();
+        try { document.getElementById('main')?.focus({ preventScroll: true }); } catch (e) {}
       }));
     },
   });

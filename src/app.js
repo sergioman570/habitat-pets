@@ -5,6 +5,7 @@ import { petHeadSVG, petSVG } from './art.js';
 import { sceneSVG, clockPhase } from './scenes.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, confetti, timeAgo,
+  announce, trapFocus,
 } from './ui.js';
 import { sfx, setMuted, unlock as unlockAudio, haptic } from './audio.js';
 import * as E from './engine.js';
@@ -47,6 +48,7 @@ const app = {
   storeCandidates: [],
   storeFilter: { kind: 'all', tier: 'all' },
   gameCleanup: null,
+  gameUntrap: null,
   tickTimer: null,
   mounted: false,
 };
@@ -160,9 +162,12 @@ function updateLiveMeters(pet) {
     if (!m) return;
     const fill = m.querySelector('.meter__fill');
     const val = m.querySelector('.meter__val');
+    const v = Math.round(pet.care.needs[k]);
     if (fill) fill.style.width = `${Math.max(0, Math.min(100, pet.care.needs[k]))}%`;
-    if (val) val.textContent = Math.round(pet.care.needs[k]);
+    if (val) val.textContent = v;
     m.classList.toggle('is-low', pet.care.needs[k] < 25);
+    m.setAttribute('aria-valuenow', String(v));
+    m.setAttribute('aria-label', `${NEED_META[k]?.label || k}: ${v} out of 100${pet.care.needs[k] < 25 ? ', low' : ''}`);
   });
 }
 
@@ -249,10 +254,11 @@ function render() {
   const screen = buildScreen();
   app.root.innerHTML = `
     ${app.account ? topbarHTML(screen) : ''}
-    <main class="shell" id="main">${screen.html}</main>
+    <main class="shell" id="main" tabindex="-1">${screen.html}</main>
     ${app.account ? tabbarHTML(screen) : ''}
   `;
   const main = app.root.querySelector('#main');
+  markHeadings(main);
   if (screen.mount) {
     try { screen.mount(main); } catch (e) { console.error('mount failed', e); }
   }
@@ -270,6 +276,7 @@ function softRender() {
   if (!main) { render(); return; }
   // if the route itself changed shape (e.g. empty -> pet), do a full render
   main.innerHTML = screen.html;
+  markHeadings(main);
   const tb = app.root.querySelector('.topbar');
   if (tb) tb.outerHTML = topbarHTML(screen);
   const tabs = app.root.querySelector('.tabbar');
@@ -304,6 +311,22 @@ function buildScreen() {
   }
 }
 
+function focusMain() {
+  const main = document.getElementById('main');
+  if (!main) return;
+  try { main.focus({ preventScroll: true }); } catch (e) {}
+}
+
+function markHeadings(container) {
+  if (!container) return;
+  container.querySelectorAll('.section-title').forEach((el) => {
+    if (!el.hasAttribute('role')) {
+      el.setAttribute('role', 'heading');
+      el.setAttribute('aria-level', '2');
+    }
+  });
+}
+
 function makeCtx() {
   return {
     get account() { return app.account; },
@@ -312,7 +335,7 @@ function makeCtx() {
     storeCandidates: app.storeCandidates,
     get storeFilter() { return app.storeFilter; },
     set storeFilter(v) { app.storeFilter = v; },
-    go: (route) => { app.route = route; sfx('page'); render(); },
+    go: (route) => { app.route = route; sfx('page'); render(); focusMain(); },
     render,
     rerender: () => render(),
     rerenderSoft: () => softRender(),
@@ -334,16 +357,16 @@ function topbarHTML(screen) {
   const pet = currentPet();
   const account = app.account;
   const isSub = app.route !== 'home' && !TABS.some((t) => t.id === app.route);
-  return `<header class="topbar">
+  return `<header class="topbar" role="banner">
     <div class="topbar__inner">
-      ${isSub ? `<button class="btn btn--icon btn--ghost btn--sm" id="back-btn" aria-label="Back">${icon('back')}</button>` : ''}
-      ${pet && !isSub ? `<button class="avatar-btn" id="pet-switch" aria-label="Switch pet">${petAvatar(pet)}</button>` : ''}
+      ${isSub ? `<button class="btn btn--icon btn--ghost btn--sm" id="back-btn" type="button" aria-label="Back">${icon('back')}</button>` : ''}
+      ${pet && !isSub ? `<button class="avatar-btn" id="pet-switch" type="button" aria-label="Switch pet (currently ${esc(pet.name)})">${petAvatar(pet)}</button>` : ''}
       <div class="grow" style="min-width:0">
-        <div class="topbar__title">${esc(screen.title || 'Habitat Pets')}</div>
+        <div class="topbar__title" role="heading" aria-level="1">${esc(screen.title || 'Habitat Pets')}</div>
         ${screen.sub ? `<div class="topbar__sub">${screen.sub}</div>` : ''}
       </div>
       ${account?.demo ? `<span class="chip chip--demo" title="Demo owner account">Demo</span>` : ''}
-      <button class="btn btn--icon btn--ghost btn--sm" id="more-btn" aria-label="More">${icon('settings')}</button>
+      <button class="btn btn--icon btn--ghost btn--sm" id="more-btn" type="button" aria-label="More options">${icon('settings')}</button>
     </div>
   </header>`;
 }
@@ -351,16 +374,16 @@ function topbarHTML(screen) {
 function tabbarHTML(screen) {
   const pet = currentPet();
   const ready = pet && E.adventureWaiting(pet);
-  return `<nav class="tabbar">
+  return `<nav class="tabbar" aria-label="Main navigation">
     <div class="tabbar__inner">
       ${TABS.map((t) => {
         const on = app.route === t.id;
-        const dot = (t.id === 'adventures' && ready) ? '<span class="tab__dot"></span>' : '';
-        return `<button class="tab ${on ? 'is-on' : ''}" data-tab="${t.id}">
-          ${dot}${icon(t.icon, 'gl')}<span>${t.label}</span>
+        const dot = (t.id === 'adventures' && ready) ? '<span class="tab__dot" aria-hidden="true"></span>' : '';
+        return `<button class="tab ${on ? 'is-on' : ''}" type="button" data-tab="${t.id}" ${on ? 'aria-current="page"' : ''}>
+          ${dot}${icon(t.icon, 'gl')}<span>${t.label}</span>${t.id === 'adventures' && ready ? '<span class="sr-only">, trip waiting</span>' : ''}
         </button>`;
       }).join('')}
-      <button class="tab" data-tab="more">${icon('plus', 'gl')}<span>More</span></button>
+      <button class="tab ${app.route === 'more' ? 'is-on' : ''}" type="button" data-tab="more" ${app.route === 'more' ? 'aria-current="page"' : ''}>${icon('plus', 'gl')}<span>More</span></button>
     </div>
   </nav>`;
 }
@@ -372,15 +395,17 @@ function bindTopbar() {
     const homeish = ['account', 'settings', 'link', 'profile', 'unlocks', 'journal', 'more'];
     app.route = homeish.includes(app.route) ? 'home' : 'home';
     render();
+    focusMain();
   });
   root.querySelector('#more-btn')?.addEventListener('click', () => {
     sfx('page');
     app.route = 'more';
     render();
+    focusMain();
   });
   root.querySelector('#pet-switch')?.addEventListener('click', () => {
     const pets = app.pets;
-    if (pets.length < 2) { app.route = 'profile'; render(); return; }
+    if (pets.length < 2) { app.route = 'profile'; render(); focusMain(); return; }
     openSheet({
       title: 'Your pets',
       sub: 'Everyone you look after.',
@@ -400,9 +425,10 @@ function bindTopbar() {
           closeSheet();
           app.route = 'home';
           render();
+          focusMain();
           onReturn();
         }));
-        body.querySelector('#add-another')?.addEventListener('click', () => { closeSheet(); app.route = 'adopt'; render(); });
+        body.querySelector('#add-another')?.addEventListener('click', () => { closeSheet(); app.route = 'adopt'; render(); focusMain(); });
       },
     });
   });
@@ -413,6 +439,7 @@ function bindTabs() {
     sfx('page');
     app.route = b.dataset.tab;
     render();
+    focusMain();
   }));
 }
 
@@ -426,7 +453,7 @@ function moreScreen(ctx) {
     html: `
       ${pet ? `<div class="card pad" style="margin-bottom:14px">
         <div class="row" style="gap:12px">
-          <button class="petcard__av" id="more-avatar" style="width:52px;height:52px;border:1px solid var(--line)">${petAvatar(pet)}</button>
+          <button class="petcard__av" id="more-avatar" type="button" aria-label="Open ${esc(pet.name)}'s profile" style="width:52px;height:52px;border:1px solid var(--line)">${petAvatar(pet)}</button>
           <div class="grow">
             <div style="font-weight:700;font-size:15px">${esc(pet.name)}</div>
             <div class="tiny faint">${esc(breedById(pet.breed).name)} \u00b7 ${esc(pet.stage)} \u00b7 ${esc(E.bondSummary(pet).label)}</div>
@@ -448,9 +475,9 @@ function moreScreen(ctx) {
     `,
     mount: (root) => {
       root.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => {
-        app.route = b.dataset.more; sfx('page'); render();
+        app.route = b.dataset.more; sfx('page'); render(); focusMain();
       }));
-      root.querySelector('#more-avatar')?.addEventListener('click', () => { app.route = 'profile'; render(); });
+      root.querySelector('#more-avatar')?.addEventListener('click', () => { app.route = 'profile'; render(); focusMain(); });
       root.querySelector('#more-export')?.addEventListener('click', () => openExportSheet(ctx));
       root.querySelector('#more-import')?.addEventListener('click', () => openImportSheet(ctx, 'pet'));
     },
@@ -465,14 +492,14 @@ function startGame(gameId, toyId) {
   const game = GAMES[gameId];
   sfx('play');
   haptic('light');
-  const host = el(`<div class="game-host" style="position:fixed;inset:0;z-index:350;background:rgba(40,33,25,0.5);backdrop-filter:blur(4px);display:grid;place-items:end center" >
+  const host = el(`<div class="game-host" role="dialog" aria-modal="true" aria-label="${esc(game.name)} game" tabindex="-1" style="position:fixed;inset:0;z-index:350;background:rgba(40,33,25,0.5);backdrop-filter:blur(4px);display:grid;place-items:end center" >
     <div class="game-sheet" style="width:100%;max-width:560px;background:var(--paper);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:var(--shadow-lg)">
       <div class="row row--between" style="margin-bottom:10px">
         <div>
           <div style="font-family:var(--font-display);font-size:19px">${esc(game.name)}</div>
-          <div class="tiny faint">${esc(game.blurb)}</div>
+          <div class="tiny faint">${esc(game.blurb)} · Touch or keyboard (arrow keys and Space/Enter)</div>
         </div>
-        <button class="btn btn--icon btn--ghost btn--sm" id="game-x" aria-label="Close">${icon('x')}</button>
+        <button class="btn btn--icon btn--ghost btn--sm" id="game-x" type="button" aria-label="Close game">${icon('x')}</button>
       </div>
       <div class="game-wrap" id="game-wrap"></div>
     </div>
@@ -492,6 +519,10 @@ function startGame(gameId, toyId) {
     },
   });
   app.gameCleanup = () => controller?.destroy?.();
+  app.gameUntrap = trapFocus(host, {
+    onEscape: () => { host.querySelector('#game-x')?.click(); },
+    initial: wrap.querySelector('canvas'),
+  });
 
   host.querySelector('#game-x').addEventListener('click', () => {
     teardownGame();
@@ -500,6 +531,7 @@ function startGame(gameId, toyId) {
 }
 
 function teardownGame() {
+  if (app.gameUntrap) { try { app.gameUntrap(); } catch (e) {} app.gameUntrap = null; }
   if (app.gameCleanup) { try { app.gameCleanup(); } catch (e) {} app.gameCleanup = null; }
   if (app.gameHost) { app.gameHost.remove(); app.gameHost = null; }
   document.body.style.overflow = '';
@@ -510,24 +542,29 @@ function showGameResult(result, gameId, toyId, pet) {
   const res = E.carePlay(pet, { game: gameId, score: result.score || 0, won, toyId });
   S.savePet(pet, app.account);
   if (won) { sfx('levelup'); haptic('success'); confetti(16); } else { sfx('care'); haptic('soft'); }
+  const resultLine = won ? `${pet.name} is delighted. Happiness and bond both up.` : `${pet.name} had a nice time anyway. Happiness is up a little.`;
+  announce(`${won ? 'That went well' : 'Good enough'}. ${resultLine}`);
 
-  const overlay = el(`<div class="game-overlay">
+  const overlay = el(`<div class="game-overlay" role="group" aria-label="Game result">
     <div class="game-overlay__inner">
-      <div style="font-size:40px;line-height:1">${won ? '\ud83c\udf89' : '\ud83d\udc3e'}</div>
+      <div style="font-size:40px;line-height:1" aria-hidden="true">${won ? '\ud83c\udf89' : '\ud83d\udc3e'}</div>
       <h3 style="margin-top:8px">${won ? 'That went well' : 'Good enough'}</h3>
-      <p>${esc(won ? `${pet.name} is delighted. Happiness and bond both up.` : `${pet.name} had a nice time anyway. Happiness is up a little.`)}</p>
+      <p>${esc(resultLine)}</p>
       <div class="row" style="gap:8px;justify-content:center;margin-bottom:14px">
         <span class="chip chip--sage">+${Math.round(res.gain)} happy</span>
         <span class="chip chip--sky">+${won ? 3 : 2} bond</span>
       </div>
-      <button class="btn btn--primary" id="game-done">Done</button>
+      <button class="btn btn--primary" id="game-done" type="button">Done</button>
     </div>
   </div>`);
   const wrap = app.gameHost?.querySelector('#game-wrap');
   if (wrap) wrap.appendChild(overlay);
-  overlay.querySelector('#game-done').addEventListener('click', () => {
+  const doneBtn = overlay.querySelector('#game-done');
+  try { doneBtn?.focus({ preventScroll: true }); } catch (e) {}
+  doneBtn.addEventListener('click', () => {
     teardownGame();
     softRender();
+    focusMain();
     playCareBeat('play', document.getElementById('main'));
   });
 }

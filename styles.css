@@ -72,10 +72,30 @@ h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 a { color: var(--clay-deep); }
 
 :focus-visible {
-  outline: 3px solid rgba(127, 169, 196, 0.7);
+  outline: 3px solid #3f6b85;
   outline-offset: 2px;
   border-radius: 6px;
 }
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 1000;
+  padding: 10px 14px;
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-md);
+  font-weight: 650;
+  font-size: 14px;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform 140ms ease;
+}
+.skip-link:focus { transform: translateY(0); }
+.shell:focus, .modal:focus { outline: none; }
 
 /* ---------- boot ---------- */
 .boot {
@@ -1741,6 +1761,19 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   color: var(--ink);
 }
 
+/* ---------- keyboard focus & reduced-motion legibility ---------- */
+.pet-wrap:focus-visible {
+  outline: 3px solid #3f6b85;
+  outline-offset: 4px;
+  border-radius: 18px;
+}
+.game-cv:focus-visible,
+.walk-stage:focus-visible {
+  outline: 3px solid #3f6b85;
+  outline-offset: 3px;
+}
+.walk-stage:focus-visible { border-radius: var(--r-lg); }
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width: 380px) {
   .carebar { gap: 5px; }
@@ -1752,10 +1785,16 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
+  .pet-wrap.is-cozy .pet-svg { transform: translateY(12px) rotate(-4deg) scale(0.98, 0.94); }
+  .pet-wrap[data-behaviour="doze"] .pet-svg { transform: translateY(2.4px) scale(1, 0.972) rotate(-1deg); }
 }
 html.is-reduced-motion *, html.is-reduced-motion *::before, html.is-reduced-motion *::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
 }
+html.is-reduced-motion .pet-wrap.is-cozy .pet-svg { transform: translateY(12px) rotate(-4deg) scale(0.98, 0.94); }
+html.is-reduced-motion .pet-wrap[data-behaviour="doze"] .pet-svg { transform: translateY(2.4px) scale(1, 0.972) rotate(-1deg); }

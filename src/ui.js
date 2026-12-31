@@ -27,6 +27,23 @@ const ICON_FOR = {
   adventure: 'map', unlock: 'gift', growth: 'sparkle', bond: 'heart',
 };
 
+let liveTimer = null;
+let alertTimer = null;
+
+/* Screen-reader announcements through the page's live regions. Polite by
+   default; urgent for errors and immediate results. */
+export function announce(text, { urgent = false } = {}) {
+  const region = document.getElementById(urgent ? 'sr-alert' : 'sr-live');
+  if (!region) return;
+  const body = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  if (!body) return;
+  region.textContent = '';
+  if (urgent && alertTimer) clearTimeout(alertTimer);
+  if (!urgent && liveTimer) clearTimeout(liveTimer);
+  const t = setTimeout(() => { region.textContent = body; }, 30);
+  if (urgent) alertTimer = t; else liveTimer = t;
+}
+
 export function toast(text, { kind = 'care', avatar = null, ms = 3800 } = {}) {
   const host = document.getElementById('toasts');
   if (!host) return;
@@ -35,6 +52,7 @@ export function toast(text, { kind = 'care', avatar = null, ms = 3800 } = {}) {
     <div class="grow">${text}</div>
   </div>`);
   host.appendChild(node);
+  announce(node.textContent, { urgent: kind === 'care' && /low|hungry|thirsty|could not|did not|cannot/i.test(node.textContent || '') });
   const kill = () => {
     node.classList.add('is-out');
     setTimeout(() => node.remove(), 260);
@@ -54,16 +72,73 @@ export function petNotice(pet, line, opts = {}) {
 /* ---------------------------------------------------------------- modal */
 
 let modalStack = [];
+let activeTrap = null;
 
-export function openSheet({ title, sub, body, actions = [], onMount, dismissible = true, wide = false }) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+export function focusableIn(container) {
+  if (!container) return [];
+  return [...container.querySelectorAll(FOCUSABLE)].filter((n) => (
+    !n.hidden
+    && n.getAttribute('aria-hidden') !== 'true'
+    && (n.offsetParent !== null || n === document.activeElement)
+  ));
+}
+
+/* Keep keyboard focus inside a dialog or overlay, close it on Escape and
+   put focus back where it was when the dialog goes away. */
+export function trapFocus(container, { onEscape, initial = null } = {}) {
+  if (!container) return () => {};
+  const previous = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+  const focusInside = (prefer) => {
+    const list = focusableIn(container);
+    const target = (prefer && container.contains(prefer) ? prefer : list[0]) || container;
+    try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (e2) {} }
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      if (onEscape) { e.preventDefault(); e.stopPropagation(); onEscape(); }
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const list = focusableIn(container);
+    if (!list.length) { e.preventDefault(); try { container.focus({ preventScroll: true }); } catch (err) {} return; }
+    const first = list[0];
+    const last = list[list.length - 1];
+    const activeEl = document.activeElement;
+    if (!container.contains(activeEl)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
+    if (e.shiftKey && activeEl === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && activeEl === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  setTimeout(() => { if (document.body.contains(container)) focusInside(initial); }, 20);
+  return () => {
+    document.removeEventListener('keydown', onKey, true);
+    if (previous && document.contains(previous) && typeof previous.focus === 'function') {
+      try { previous.focus({ preventScroll: true }); } catch (e) {}
+    } else {
+      const main = document.getElementById('main');
+      if (main) { try { main.focus({ preventScroll: true }); } catch (e) {} }
+    }
+  };
+}
+
+export function openSheet({ title, sub, body, actions = [], onMount, dismissible = true, wide = false, onDismiss = null }) {
   const root = document.getElementById('modal-root');
+  if (!root) return null;
+  if (!root.hidden) closeSheet();
   root.hidden = false;
   root.innerHTML = '';
-  const scrim = el('<div class="modal__scrim"></div>');
-  const sheet = el(`<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title || 'Dialog')}">
-    <div class="modal__grip"></div>
-    ${title ? `<div class="modal__title">${esc(title)}</div>` : ''}
-    ${sub ? `<div class="modal__sub">${sub}</div>` : ''}
+  const titleId = title ? 'sheet-title' : '';
+  const subId = sub ? 'sheet-sub' : '';
+  const scrim = el('<div class="modal__scrim" aria-hidden="true"></div>');
+  const labelAttrs = title ? `aria-labelledby="${titleId}"` : 'aria-label="Dialog"';
+  const descAttr = sub ? ` aria-describedby="${subId}"` : '';
+  const sheet = el(`<div class="modal${wide ? ' modal--wide' : ''}" role="dialog" aria-modal="true" ${labelAttrs}${descAttr} tabindex="-1">
+    <div class="modal__grip" aria-hidden="true"></div>
+    ${title ? `<div class="modal__title" id="${titleId}" role="heading" aria-level="2">${esc(title)}</div>` : ''}
+    ${sub ? `<div class="modal__sub" id="${subId}">${sub}</div>` : ''}
     <div class="modal__body"></div>
     ${actions.length ? '<div class="modal__actions"></div>' : ''}
   </div>`);
@@ -85,11 +160,17 @@ export function openSheet({ title, sub, body, actions = [], onMount, dismissible
   }
   root.appendChild(scrim);
   root.appendChild(sheet);
-  if (dismissible) scrim.addEventListener('click', closeSheet);
+  const dismiss = () => {
+    if (!dismissible) return;
+    if (onDismiss) { try { onDismiss(); } catch (e) {} }
+    closeSheet();
+  };
+  scrim.addEventListener('click', dismiss);
   document.body.style.overflow = 'hidden';
 
   const entry = { root, close: closeSheet };
   modalStack.push(entry);
+  activeTrap = trapFocus(sheet, { onEscape: dismiss });
 
   if (onMount) {
     setTimeout(() => onMount(sheet.querySelector('.modal__body'), sheet), 0);
@@ -104,12 +185,18 @@ export function closeSheet() {
   root.innerHTML = '';
   modalStack = [];
   document.body.style.overflow = '';
+  const t = activeTrap;
+  activeTrap = null;
+  if (t) { try { t(); } catch (e) {} }
+  const main = document.getElementById('main');
+  if (!document.activeElement && main) { try { main.focus({ preventScroll: true }); } catch (e) {} }
 }
 
 export function confirmSheet({ title, sub, body = '', confirmLabel = 'Yes', cancelLabel = 'Not now', danger = false }) {
   return new Promise((resolve) => {
     openSheet({
       title, sub, body,
+      onDismiss: () => resolve(false),
       actions: [
         { label: cancelLabel, onClick: () => resolve(false) },
         { label: confirmLabel, variant: danger ? 'primary' : 'sage', onClick: () => resolve(true) },
@@ -137,11 +224,13 @@ export function pct(v) { return Math.max(0, Math.min(100, v)); }
 
 export function meterHTML({ key, label, value, color, icon: ic, showValue = true }) {
   const low = value < 25;
-  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}" title="${esc(label)}: ${Math.round(value)}">
-    <div class="meter__icon">${icon(ic || 'paw')}</div>
-    <div class="meter__label">${esc(label)}</div>
-    ${showValue ? `<div class="meter__val">${Math.round(value)}</div>` : ''}
-    <div class="meter__track"><div class="meter__fill" style="width:${pct(value)}%;background:${color}"></div></div>
+  const rounded = Math.round(value);
+  const spoken = `${label}: ${rounded} out of 100${low ? ', low' : ''}`;
+  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}" role="meter" aria-label="${esc(spoken)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${rounded}" title="${esc(label)}: ${rounded}">
+    <div class="meter__icon" aria-hidden="true">${icon(ic || 'paw')}</div>
+    <div class="meter__label" aria-hidden="true">${esc(label)}</div>
+    ${showValue ? `<div class="meter__val" aria-hidden="true">${rounded}</div>` : ''}
+    <div class="meter__track" aria-hidden="true"><div class="meter__fill" style="width:${pct(value)}%;background:${color}"></div></div>
   </div>`;
 }
 

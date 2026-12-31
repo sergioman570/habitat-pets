@@ -4,8 +4,15 @@
 
 import { sfx, haptic } from './audio.js';
 import { petSVG } from './art.js';
+import { announce } from './ui.js';
 
 /* ---------------------------------------------------------------- helpers */
+
+function makeCanvasAccessible(canvas, label) {
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-label', label);
+}
 
 function fitCanvas(canvas, wrap, aspect) {
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -47,6 +54,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export function mountFetch(wrap, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'game-cv';
+  makeCanvasAccessible(canvas, 'Fetch game. Drag back from the ball and release to throw it. With a keyboard, move the aim point with the arrow keys and press Space or Enter to throw.');
   wrap.appendChild(canvas);
   let { ctx, w, h } = fitCanvas(canvas, wrap, 0.82);
 
@@ -71,6 +79,7 @@ export function mountFetch(wrap, opts = {}) {
   function say(msg, ms = 1700) {
     state.message = msg;
     state.msgUntil = performance.now() + ms;
+    announce(msg);
   }
 
   function pos(e) {
@@ -81,6 +90,7 @@ export function mountFetch(wrap, opts = {}) {
 
   const home = { x: w * 0.5, y: h * 0.715 };
   let ballHome = { x: w * 0.5, y: h * 0.46 };
+  const kbdAim = { x: w * 0.5, y: h * 0.46 + 78 };
 
   function resetBall() {
     state.ball.x = ballHome.x;
@@ -90,6 +100,26 @@ export function mountFetch(wrap, opts = {}) {
     state.ball.flying = false;
   }
 
+  function throwFrom(aim) {
+    if (state.over || state.ball.flying) return false;
+    if (state.phase === 'chase' || state.phase === 'return') return false;
+    if (!aim) return false;
+    const b = state.ball;
+    const dx = b.x - aim.x;
+    const dy = b.y - aim.y;
+    const power = Math.min(1, Math.hypot(dx, dy) / 130);
+    if (power < 0.1) { say('Pull back further, then let go.'); return false; }
+    state.aiming = false;
+    b.flying = true;
+    b.vx = dx * 0.14 * power;
+    b.vy = dy * 0.14 * power;
+    state.throws++;
+    state.phase = 'flying';
+    say('Go on, then!');
+    sfx('throw');
+    haptic('soft');
+    return true;
+  }
   function down(e) {
     if (state.over || state.ball.flying) return;
     if (state.phase === 'chase' || state.phase === 'return') return;
@@ -106,19 +136,7 @@ export function mountFetch(wrap, opts = {}) {
   function up(e) {
     if (!state.aiming) return;
     state.aiming = false;
-    const b = state.ball;
-    const dx = b.x - state.aimNow.x;
-    const dy = b.y - state.aimNow.y;
-    const power = Math.min(1, Math.hypot(dx, dy) / 130);
-    if (power < 0.1) { say('Pull back further, then let go.'); return; }
-    b.flying = true;
-    b.vx = dx * 0.14 * power;
-    b.vy = dy * 0.14 * power;
-    state.throws++;
-    state.phase = 'flying';
-    say('Go on, then!');
-    sfx('throw');
-    haptic('soft');
+    throwFrom(state.aimNow);
     e.preventDefault();
   }
 
@@ -126,6 +144,26 @@ export function mountFetch(wrap, opts = {}) {
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('keydown', (e) => {
+    if (state.over) return;
+    const stepAmt = Math.max(10, w * 0.035);
+    if (e.key === 'ArrowLeft') kbdAim.x -= stepAmt;
+    else if (e.key === 'ArrowRight') kbdAim.x += stepAmt;
+    else if (e.key === 'ArrowUp') kbdAim.y -= stepAmt;
+    else if (e.key === 'ArrowDown') kbdAim.y += stepAmt;
+    else if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (state.phase === 'chase' || state.phase === 'return' || state.ball.flying) return;
+      throwFrom(kbdAim);
+      return;
+    } else return;
+    e.preventDefault();
+    kbdAim.x = Math.max(12, Math.min(w - 12, kbdAim.x));
+    kbdAim.y = Math.max(12, Math.min(h - 12, kbdAim.y));
+    if (state.phase === 'chase' || state.phase === 'return' || state.ball.flying) return;
+    state.aiming = true;
+    state.aimNow = { x: kbdAim.x, y: kbdAim.y };
+  });
 
   function moveToward(obj, tx, ty, speed) {
     const dx = tx - obj.x, dy = ty - obj.y;
@@ -320,6 +358,7 @@ export function mountFetch(wrap, opts = {}) {
     ctx = r.ctx; w = r.w; h = r.h;
     home.x = w * 0.5; home.y = h * 0.715;
     ballHome = { x: w * 0.5, y: h * 0.46 };
+    kbdAim.x = w * 0.5; kbdAim.y = h * 0.46 + 78;
     if (state.phase === 'idle') { state.dog.x = home.x; state.dog.y = home.y; resetBall(); }
   }
   window.addEventListener('resize', onResize);
@@ -381,6 +420,7 @@ function drawPet(ctx, x, y, size, mode, t) {
 export function mountFind(wrap, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'game-cv';
+  makeCanvasAccessible(canvas, 'Find-it game. A three by three grid of grass patches, one of which moves. Use the arrow keys to choose a patch and press Enter or Space to check it, or tap the patch.');
   wrap.appendChild(canvas);
   let { ctx, w, h } = fitCanvas(canvas, wrap, 0.86);
 
@@ -398,8 +438,11 @@ export function mountFind(wrap, opts = {}) {
     wiggleAt: 0,
     solved: false,
     over: false,
+    focusCell: 4,
+    kbdActive: false,
     cells: Array.from({ length: COLS * ROWS }, (_, i) => ({ i, found: false, wrong: false, wrongUntil: 0 })),
   };
+  const setHud = (msg) => { state.hud = msg; announce(msg); };
 
   function cellRect(i) {
     const pad = w * 0.06;
@@ -416,8 +459,41 @@ export function mountFind(wrap, opts = {}) {
     state.guesses = 0;
     state.t = 0;
     state.wiggleAt = performance.now() + 700;
-    state.hud = 'Watch where the grass moves\u2026';
+    setHud('Watch where the grass moves\u2026');
     for (const c of state.cells) { c.found = false; c.wrong = false; c.wrongUntil = 0; }
+  }
+
+  function chooseCell(i) {
+    if (state.over || i < 0 || i >= COLS * ROWS) return;
+    if (state.phase === 'watch') {
+      setHud('Wait for it\u2026');
+      state.phase = 'guess';
+      state.t = 0;
+    }
+    if (state.phase !== 'guess') return;
+    state.guesses++;
+    if (i === state.target) {
+      state.cells[i].found = true;
+      state.phase = 'found';
+      state.found++;
+      state.score += 40;
+      sfx('right');
+      haptic('light');
+      setHud(['Found it!', 'Good nose!', 'That was the one.'][state.round % 3]);
+      setTimeout(nextRound, 900);
+    } else {
+      state.cells[i].wrong = true;
+      state.cells[i].wrongUntil = performance.now() + 500;
+      sfx('wrong');
+      haptic('error');
+      setHud('Not there. Try again.');
+      if (state.guesses >= state.maxGuess) {
+        state.phase = 'found';
+        state.cells[state.target].found = true;
+        setHud('It was under here all along!');
+        setTimeout(nextRound, 1100);
+      }
+    }
   }
 
   function tap(e) {
@@ -429,48 +505,42 @@ export function mountFind(wrap, opts = {}) {
     for (let i = 0; i < COLS * ROWS; i++) {
       const cr = cellRect(i);
       if (x > cr.x && x < cr.x + cr.w && y > cr.y && y < cr.y + cr.h) {
-        if (state.phase === 'watch') {
-          state.hud = 'Wait for it\u2026';
-          state.phase = 'guess';
-          state.t = 0;
-        }
-        if (state.phase !== 'guess') return;
-        state.guesses++;
-        if (i === state.target) {
-          state.cells[i].found = true;
-          state.phase = 'found';
-          state.found++;
-          state.score += 40;
-          sfx('right');
-          haptic('light');
-          state.hud = ['Found it!', 'Good nose!', 'That was the one.'][state.round % 3];
-          setTimeout(nextRound, 900);
-        } else {
-          state.cells[i].wrong = true;
-          state.cells[i].wrongUntil = performance.now() + 500;
-          sfx('wrong');
-          haptic('error');
-          state.hud = 'Not there. Try again.';
-          if (state.guesses >= state.maxGuess) {
-            state.phase = 'found';
-            state.cells[state.target].found = true;
-            state.hud = 'It was under here all along!';
-            setTimeout(nextRound, 1100);
-          }
-        }
+        state.kbdActive = false;
+        chooseCell(i);
         e.preventDefault();
         return;
       }
     }
   }
   canvas.addEventListener('pointerdown', tap);
+  canvas.addEventListener('keydown', (e) => {
+    if (state.over) return;
+    let row = Math.floor(state.focusCell / COLS), col = state.focusCell % COLS;
+    let moved = false;
+    if (e.key === 'ArrowLeft') { col = Math.max(0, col - 1); moved = true; }
+    else if (e.key === 'ArrowRight') { col = Math.min(COLS - 1, col + 1); moved = true; }
+    else if (e.key === 'ArrowUp') { row = Math.max(0, row - 1); moved = true; }
+    else if (e.key === 'ArrowDown') { row = Math.min(ROWS - 1, row + 1); moved = true; }
+    if (moved) {
+      state.kbdActive = true;
+      state.focusCell = row * COLS + col;
+      e.preventDefault();
+      announce(`Row ${row + 1} of ${ROWS}, column ${col + 1} of ${COLS}.`);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      state.kbdActive = true;
+      e.preventDefault();
+      chooseCell(state.focusCell);
+    }
+  });
 
   function nextRound() {
     if (state.over) return;
     state.round++;
     if (state.round >= (opts.rounds || 4)) {
       state.over = true;
-      state.hud = 'Done!';
+      setHud('Done!');
       opts.onEnd && opts.onEnd({ won: state.found >= 3, score: state.score, found: state.found });
       return;
     }
@@ -481,7 +551,7 @@ export function mountFind(wrap, opts = {}) {
     state.t += dt;
     if (state.phase === 'watch' && performance.now() > state.wiggleAt) {
       state.phase = 'guess';
-      state.hud = 'Which patch moved? Tap it.';
+      setHud('Which patch moved? Pick it with Enter or Space, or tap it.');
     }
     const nowT = performance.now();
     for (const c of state.cells) if (c.wrong && nowT > c.wrongUntil) c.wrong = false;
@@ -541,6 +611,15 @@ export function mountFind(wrap, opts = {}) {
         ctx.textAlign = 'center';
         ctx.fillText('?', cx, cy + cr.h * 0.06);
       }
+      if (state.kbdActive && i === state.focusCell) {
+        ctx.save();
+        ctx.strokeStyle = '#3f6b85';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 4]);
+        roundRect(ctx, cr.x + 6, cr.y + 6, cr.w - 12, cr.h - 12, 10);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.fillStyle = 'rgba(58,50,40,0.72)';
     ctx.font = `650 ${Math.round(w * 0.04)}px ui-rounded, system-ui, sans-serif`;
@@ -574,6 +653,7 @@ export function mountFind(wrap, opts = {}) {
 export function mountWeave(wrap, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'game-cv';
+  makeCanvasAccessible(canvas, 'Weave game. Steer between the slalom poles and through the gaps in the hurdles. With a keyboard, use the left and right arrow keys to change lane.');
   wrap.appendChild(canvas);
   let { ctx, w, h } = fitCanvas(canvas, wrap, 1.5);
 
@@ -607,6 +687,18 @@ export function mountWeave(wrap, opts = {}) {
   canvas.addEventListener('pointerleave', up);
 
   const LANES = 5;
+  canvas.addEventListener('keydown', (e) => {
+    if (state.over) return;
+    let dir = 0;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dir = -1;
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = 1;
+    if (!dir) return;
+    e.preventDefault();
+    const idx = Math.round(state.targetLane * (LANES - 1));
+    const next = Math.max(0, Math.min(LANES - 1, idx + dir));
+    state.targetLane = next / (LANES - 1);
+    announce(`Lane ${next + 1} of ${LANES}.`);
+  });
   function spawn() {
     const isPole = Math.random() < 0.45;
     if (isPole) {
@@ -634,11 +726,11 @@ export function mountWeave(wrap, opts = {}) {
         o.passed = true;
         const myLane = Math.floor(state.lane * LANES);
         if (o.type === 'pole') {
-          if (o.lane === myLane) { state.hit++; state.score = Math.max(0, state.score - 8); sfx('wrong'); haptic('error'); }
+          if (o.lane === myLane) { state.hit++; state.score = Math.max(0, state.score - 8); sfx('wrong'); haptic('error'); announce('Knocked a pole.'); }
           else { state.cleared++; state.score += 12; sfx('tap'); }
         } else {
           if (o.gap === myLane) { state.cleared++; state.score += 16; sfx('tap'); }
-          else { state.hit++; state.score = Math.max(0, state.score - 6); sfx('wrong'); haptic('error'); }
+          else { state.hit++; state.score = Math.max(0, state.score - 6); sfx('wrong'); haptic('error'); announce('Hit a hurdle.'); }
         }
       }
     }

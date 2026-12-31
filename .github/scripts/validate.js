@@ -1762,6 +1762,63 @@ async function main() {
   }
   ok('gentle return: a short kind account after days away and one quick tap back to comfort');
 
+  /* 32. accessibility: keyboard reach, labels, live regions, sheet focus
+     order and a motion-reduced mode that stays legible */
+  try {
+    const indexSrc32 = fs.readFileSync(path.resolve(SRC, '..', 'index.html'), 'utf8');
+    const cssSrc32 = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
+    const uiSrc32 = read('ui.js');
+    const screensSrc32 = read('screens.js');
+    const appSrc32 = read('app.js');
+    const miniSrc32 = read('minigames.js');
+
+    if (!indexSrc32.includes('lang="en"')) fail('the document should declare its language');
+    if (!indexSrc32.includes('class="skip-link"') || !indexSrc32.includes('href="#main"')) fail('a skip link to main content is missing');
+    if (!/id="sr-live"[^>]*aria-live="polite"/.test(indexSrc32)) fail('the polite live region is missing');
+    if (!/id="sr-alert"[^>]*aria-live="assertive"/.test(indexSrc32)) fail('the assertive live region is missing');
+    if (!/id="toasts"[^>]*aria-live="polite"/.test(indexSrc32)) fail('toasts should be a polite live region');
+
+    if (!uiSrc32.includes('export function announce')) fail('announce helper missing');
+    if (!uiSrc32.includes('export function trapFocus')) fail('focus trap helper missing');
+    if (!uiSrc32.includes("e.key === 'Escape'") || !uiSrc32.includes("e.key !== 'Tab'")) fail('sheets should close on Escape and cycle Tab');
+    if (!uiSrc32.includes('previous.focus')) fail('closing a dialog should restore focus');
+    if (!uiSrc32.includes('aria-labelledby') || !uiSrc32.includes('onDismiss')) fail('dialogs should be labelled and report dismissal');
+    if (!uiSrc32.includes('announce(node.textContent')) fail('toasts should announce results through the live region');
+    if (!uiSrc32.includes('role="meter"') || !uiSrc32.includes('aria-valuenow')) fail('care meters should expose their values to assistive tech');
+
+    if (!screensSrc32.includes('aria-label="Pet ${esc(pet.name)}"')) fail('the pet should be a labelled keyboard control');
+    if (!screensSrc32.includes('id="pet-bubble" role="button" tabindex="0" aria-live="polite"')) fail('pet speech should be a labelled live region');
+    if (!screensSrc32.includes('role="progressbar"')) fail('the walk progress should expose a progressbar');
+    if (!screensSrc32.includes('data-course-act="place"')) fail('the training course needs a keyboard placement button');
+    if (!screensSrc32.includes('aria-pressed=')) fail('filter controls should expose their pressed state');
+    if ((screensSrc32.match(/aria-live="polite"/g) || []).length < 5) fail('screens should provide live regions for speech and results');
+    if ((screensSrc32.match(/addEventListener\('keydown'/g) || []).length < 3) fail('screens need keyboard handlers for pet, speech and walk');
+    if ((screensSrc32.match(/trapFocus\(/g) || []).length < 2) fail('course and walk overlays should manage focus');
+
+    if (!appSrc32.includes('role="heading" aria-level="1"')) fail('screen titles should be headings');
+    if (!appSrc32.includes('aria-label="Main navigation"')) fail('the tab bar should be a labelled navigation landmark');
+    if (!appSrc32.includes('aria-current="page"')) fail('the active tab should expose its current state');
+    if (!appSrc32.includes('id="main" tabindex="-1"')) fail('main content should be a skip-link focus target');
+    if (!appSrc32.includes('trapFocus(host') || !appSrc32.includes('gameUntrap')) fail('the game overlay should trap and restore focus');
+    if (!appSrc32.includes('announce(')) fail('the app should announce game results and events');
+
+    if (!miniSrc32.includes('function makeCanvasAccessible')) fail('mini game canvases need an accessible setup');
+    if ((miniSrc32.match(/makeCanvasAccessible\(canvas/g) || []).length < 3) fail('all three mini game canvases should be focusable and labelled');
+    if ((miniSrc32.match(/addEventListener\('keydown'/g) || []).length < 3) fail('all three mini games need keyboard controls');
+    if (!miniSrc32.includes('ArrowLeft') || !miniSrc32.includes('ArrowRight')) fail('keyboard controls should use arrow keys');
+
+    if (!cssSrc32.includes('.skip-link')) fail('the skip link needs styles');
+    if (!cssSrc32.includes('.pet-wrap:focus-visible')) fail('keyboard focus on the pet should be visible');
+    if (!cssSrc32.includes('.game-cv:focus-visible')) fail('keyboard focus on game canvases should be visible');
+    if (!cssSrc32.includes('@media (prefers-reduced-motion: reduce)')) fail('device reduced-motion should be respected in CSS');
+    if (!cssSrc32.includes('html.is-reduced-motion .pet-wrap.is-cozy') || !cssSrc32.includes('html.is-reduced-motion .pet-wrap[data-behaviour="doze"]')) {
+      fail('reduced motion should keep the cozy and dozing poses legible without animation');
+    }
+  } catch (e) {
+    fail('accessibility checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('accessibility: labelled controls, live regions, sheet focus order, keyboard play and legible reduced motion');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }
