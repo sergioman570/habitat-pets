@@ -115,6 +115,7 @@ function blank() {
     met: {},
     crossing: { petCrossesItself: true },
     ui: { lastPetId: null, lastTab: 'home' },
+    routines: {},
     meta: { createdAt: Date.now(), installedAt: Date.now() },
   };
 }
@@ -145,6 +146,7 @@ function migrate(s) {
   out.ui = { ...base.ui, ...(s.ui || {}) };
   out.accounts = Array.isArray(s.accounts) ? s.accounts : [];
   out.met = s.met && typeof s.met === 'object' ? s.met : {};
+  out.routines = s.routines && typeof s.routines === 'object' ? s.routines : {};
   out.crossing = { petCrossesItself: !(s.crossing && s.crossing.petCrossesItself === false) };
   for (const a of out.accounts) {
     a.pets = Array.isArray(a.pets) ? a.pets : [];
@@ -291,6 +293,7 @@ export function removePet(petId, account = currentAccount()) {
   if (!account) return;
   account.pets = (account.pets || []).filter((p) => p.id !== petId);
   if (state.ui.lastPetId === petId) state.ui.lastPetId = account.pets[0]?.id || null;
+  if (state.routines) delete state.routines[petId];
   save();
 }
 
@@ -374,6 +377,57 @@ export function setSetting(key, value) {
   state.settings[key] = value;
   save(true);
   return state.settings;
+}
+
+/* ---------------------------------------------------------------- daily routine */
+/* a routine belongs to one pet on this device: up to three gentle moments,
+   what has been ticked off today, and whether the card is folded away.
+   A new day keeps the chosen moments but starts the ticks fresh, with no
+   streak to lose and no guilt about what was skipped. */
+
+export function localDayKey(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function cleanRoutine(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const moments = [];
+  if (Array.isArray(src.moments)) {
+    for (const m of src.moments) {
+      if (typeof m !== 'string' || !m || moments.includes(m)) continue;
+      moments.push(m);
+      if (moments.length === 3) break;
+    }
+  }
+  return {
+    day: typeof src.day === 'string' ? src.day : null,
+    moments,
+    done: Array.isArray(src.done) ? src.done.filter((m) => moments.includes(m)) : [],
+    claimed: Array.isArray(src.claimed) ? src.claimed.filter((m) => moments.includes(m)) : [],
+    folded: !!src.folded,
+  };
+}
+
+export function routineFor(petId, today = localDayKey()) {
+  const all = state.routines || {};
+  const cur = cleanRoutine(all[petId]);
+  const sameDay = cur.day === today;
+  return {
+    day: today,
+    moments: cur.moments,
+    done: sameDay ? cur.done : [],
+    claimed: sameDay ? cur.claimed : [],
+    folded: cur.folded,
+  };
+}
+
+export function setRoutine(petId, patch = {}, today = localDayKey()) {
+  const cur = routineFor(petId, today);
+  const next = cleanRoutine({ ...cur, ...patch, day: today });
+  state.routines = state.routines || {};
+  state.routines[petId] = next;
+  save(true);
+  return next;
 }
 
 export function setUi(patch) {

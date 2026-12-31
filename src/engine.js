@@ -8,7 +8,7 @@ import {
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
   RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
-  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, pick,
+  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, ROUTINE_MOMENTS, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -640,6 +640,16 @@ export function carePet(pet) {
   memoryOf(pet).counts.pettings++;
   markAction(pet, 'pet');
   return { text: 'Petted.' };
+}
+
+/* a daily routine step: a small lift and a warm line, never a telling-off */
+export function routineMomentLift(pet, momentId) {
+  const moment = ROUTINE_MOMENTS.find((m) => m.id === momentId);
+  if (!moment) return null;
+  const n = pet.care.needs;
+  n.happiness = clamp(n.happiness + 5);
+  addBond(pet, 2);
+  return { moment, line: moment.line, happiness: 5, bond: 2 };
 }
 
 /* ------------------------------------------------------------ lying together */

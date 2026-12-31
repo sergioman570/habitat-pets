@@ -15,7 +15,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, ROUTINE_MOMENTS, pick,
 } from './roster.js';
 import * as E from './engine.js';
 import * as B from './behaviour.js';
@@ -176,6 +176,7 @@ export function homeScreen(ctx) {
       <button class="btn btn--ghost btn--sm" data-act="scenes" aria-label="Scenes">${icon('leaf')} Scenes</button>
     </div>
 
+    ${routineCard(pet)}
     ${adventureSummary(pet)}
     ${todayCard(pet)}
   </div>`;
@@ -274,6 +275,190 @@ function adventureSummary(pet) {
     </div>
     <button class="btn btn--sage btn--block" style="margin-top:10px" data-act="read-adv">Read it and decide</button>
   </div>`;
+}
+
+/* ---------------------------------------------------------------- DAILY ROUTINE */
+
+/* Today's routine: an optional card with up to three gentle moments the
+   player chooses, ticked off as they happen. Skipping one costs nothing and
+   the card folds away when it is not wanted. */
+function routineCard(pet) {
+  const today = S.localDayKey();
+  const r = S.routineFor(pet.id, today);
+  const moments = r.moments.map((id) => ROUTINE_MOMENTS.find((m) => m.id === id)).filter(Boolean);
+  const doneCount = moments.filter((m) => r.done.includes(m.id)).length;
+  const allDone = moments.length > 0 && doneCount >= moments.length;
+  if (r.folded) {
+    return `<div class="card pad routine-card is-folded" id="routine-card" style="margin-top:12px">
+      <div class="row row--between" style="gap:10px">
+        <div class="row" style="gap:10px;min-width:0">
+          <div class="routine-card__ic">${icon('check')}</div>
+          <div style="min-width:0">
+            <div class="routine-card__t">Today's routine</div>
+            <div class="tiny faint">${moments.length ? `${doneCount} of ${moments.length} ticked off${allDone ? ' for today' : ''}. Folded away.` : 'Folded away. Nothing is asked of you.'}</div>
+          </div>
+        </div>
+        <button class="btn btn--sm btn--ghost" type="button" data-routine="unfold" aria-expanded="false">Show</button>
+      </div>
+    </div>`;
+  }
+  if (!moments.length) {
+    return `<div class="card pad routine-card" id="routine-card" style="margin-top:12px">
+      <div class="row row--between" style="gap:10px">
+        <div class="row" style="gap:10px;min-width:0">
+          <div class="routine-card__ic">${icon('check')}</div>
+          <div style="min-width:0">
+            <div class="routine-card__t">Today's routine</div>
+            <div class="tiny faint">Optional. Choose up to three gentle care moments; skipping one is always fine.</div>
+          </div>
+        </div>
+        <button class="btn btn--sm btn--ghost" type="button" data-routine="edit">Set up</button>
+      </div>
+      <button class="btn btn--sm btn--ghost routine-fold" type="button" data-routine="fold" aria-expanded="true">Fold away</button>
+    </div>`;
+  }
+  return `<div class="card pad routine-card" id="routine-card" style="margin-top:12px">
+    <div class="row row--between" style="gap:10px;margin-bottom:10px">
+      <div class="row" style="gap:10px;min-width:0">
+        <div class="routine-card__ic">${icon('check')}</div>
+        <div style="min-width:0">
+          <div class="routine-card__t">Today's routine</div>
+          <div class="tiny faint">${doneCount} of ${moments.length} ticked off. Nothing happens if you skip one.</div>
+        </div>
+      </div>
+      <button class="btn btn--sm btn--ghost" type="button" data-routine="fold" aria-expanded="true">Fold away</button>
+    </div>
+    <div class="routine-steps">
+      ${moments.map((m) => {
+        const done = r.done.includes(m.id);
+        return `<button class="routine-step ${done ? 'is-done' : ''}" type="button" role="checkbox" aria-checked="${done}" data-routine-step="${m.id}">
+          <span class="routine-step__box" aria-hidden="true">${done ? icon('check') : ''}</span>
+          <span class="routine-step__ic" aria-hidden="true">${icon(m.icon)}</span>
+          <span class="grow">
+            <span class="routine-step__t">${esc(m.label)}</span>
+            <span class="routine-step__s">${done ? esc(m.line) : esc(m.blurb)}</span>
+          </span>
+          ${done ? chip('done', 'sage') : ''}
+        </button>`;
+      }).join('')}
+    </div>
+    ${allDone ? `<div class="routine-card__done">${icon('heart')}<span>${esc(pet.name)} is glad today had these in it. Nothing else is asked of you.</span></div>` : ''}
+    <button class="btn btn--sm btn--ghost routine-fold" type="button" data-routine="edit">${icon('settings')} Edit routine</button>
+  </div>`;
+}
+
+function bindRoutine(root, ctx) {
+  const { pet } = ctx;
+  root.querySelectorAll('[data-routine]').forEach((b) => b.addEventListener('click', () => {
+    const act = b.dataset.routine;
+    if (act === 'fold' || act === 'unfold') {
+      const folded = act === 'fold';
+      S.setRoutine(pet.id, { folded });
+      sfx('tap');
+      haptic('soft');
+      ctx.rerenderSoft();
+      const next = root.querySelector(`[data-routine="${folded ? 'unfold' : 'fold'}"]`);
+      if (next) { try { next.focus({ preventScroll: true }); } catch (e) {} }
+      return;
+    }
+    if (act === 'edit') openRoutineSheet(ctx);
+  }));
+  root.querySelectorAll('[data-routine-step]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.routineStep;
+    const today = S.localDayKey();
+    const r = S.routineFor(pet.id, today);
+    if (!r.moments.includes(id)) return;
+    const wasDone = r.done.includes(id);
+    const nextDone = wasDone ? r.done.filter((x) => x !== id) : [...r.done, id];
+    const fresh = !wasDone && !r.claimed.includes(id);
+    const res = fresh ? E.routineMomentLift(pet, id) : null;
+    if (res) {
+      S.setRoutine(pet.id, { done: nextDone, claimed: [...r.claimed, id] });
+      sfx('happy');
+      haptic('light');
+      petNotice(pet, res.line, { mood: 'care' });
+      ctx.save();
+    } else {
+      S.setRoutine(pet.id, { done: nextDone });
+      sfx('tap');
+      haptic('soft');
+    }
+    ctx.rerenderSoft();
+    const again = root.querySelector(`[data-routine-step="${id}"]`);
+    if (again) { try { again.focus({ preventScroll: true }); } catch (e) {} }
+  }));
+}
+
+function openRoutineSheet(ctx) {
+  const { pet } = ctx;
+  const today = S.localDayKey();
+  const r = S.routineFor(pet.id, today);
+  let picked = r.moments.slice();
+  const noteText = () => (picked.length
+    ? `${picked.length} of 3 chosen.`
+    : 'Nothing chosen yet. You can pick up to three.');
+  openSheet({
+    title: 'Plan a gentle routine',
+    sub: 'Choose up to three moments for the day. They are an offer, not a debt: skip any of them and nothing is lost.',
+    body: `<div class="stack">
+      ${ROUTINE_MOMENTS.map((m) => {
+        const on = picked.includes(m.id);
+        return `<button class="listrow routine-pick ${on ? 'is-sel' : ''}" type="button" data-routine-pick="${m.id}" aria-pressed="${on ? 'true' : 'false'}">
+          <div class="listrow__ic">${icon(m.icon)}</div>
+          <div class="grow"><div class="listrow__t">${esc(m.label)}</div><div class="listrow__s">${esc(m.blurb)}</div></div>
+          <span class="routine-pick__mark" aria-hidden="true">${on ? icon('check') : ''}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    <div class="tiny faint" id="routine-pick-note" role="status" aria-live="polite" style="margin-top:10px">${noteText()}</div>
+    ${r.moments.length ? '<button class="btn btn--sm btn--ghost" type="button" id="routine-clear" style="margin-top:10px">Clear picks</button>' : ''}`,
+    actions: [
+      { label: 'Not now' },
+      {
+        label: 'Save routine',
+        variant: 'sage',
+        onClick: () => {
+          S.setRoutine(pet.id, { moments: picked, folded: false });
+          sfx('happy');
+          haptic('soft');
+          ctx.rerenderSoft();
+          return true;
+        },
+      },
+    ],
+    onMount: (body) => {
+      const note = body.querySelector('#routine-pick-note');
+      const sync = () => {
+        body.querySelectorAll('[data-routine-pick]').forEach((b) => {
+          const on = picked.includes(b.dataset.routinePick);
+          b.classList.toggle('is-sel', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          const mark = b.querySelector('.routine-pick__mark');
+          if (mark) mark.innerHTML = on ? icon('check') : '';
+        });
+        if (note) note.textContent = noteText();
+      };
+      body.querySelectorAll('[data-routine-pick]').forEach((b) => b.addEventListener('click', () => {
+        const id = b.dataset.routinePick;
+        if (picked.includes(id)) picked = picked.filter((x) => x !== id);
+        else if (picked.length >= 3) {
+          if (note) note.textContent = 'Three moments is plenty for one day. Untick one to choose another.';
+          sfx('tap');
+          haptic('soft');
+          return;
+        } else picked = [...picked, id];
+        sfx('tap');
+        haptic('soft');
+        sync();
+      }));
+      body.querySelector('#routine-clear')?.addEventListener('click', () => {
+        picked = [];
+        sfx('tap');
+        haptic('soft');
+        sync();
+      });
+    },
+  });
 }
 
 function todayCard(pet) {
@@ -449,6 +634,7 @@ function mountHome(root, ctx) {
   });
   const stageEl = root.querySelector('#stage');
   if (stageEl && wrap) mountBrain(root, ctx, stageEl, wrap);
+  bindRoutine(root, ctx);
 }
 
 function toggleLie(root, ctx) {

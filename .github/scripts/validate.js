@@ -1934,6 +1934,89 @@ async function main() {
   }
   ok('preferences: grouped care, sound, time and accessibility, honest in-app reminder, precise or soft numbers');
 
+  /* 34. a gentle daily routine: up to three chosen care moments ticked off on
+     Home for a small lift and a warm line from the pet, with no guilt, no
+     streak to lose, and a card that folds away when not in use */
+  try {
+    const moments = roster.ROUTINE_MOMENTS;
+    if (!Array.isArray(moments) || moments.length < 4) fail('routine moments missing');
+    else {
+      const ids = new Set();
+      for (const m of moments) {
+        if (!m.id || ids.has(m.id)) fail(`routine moment ${m.id || '?'} has no unique id`);
+        ids.add(m.id);
+        if (!m.label) fail(`routine moment ${m.id}: missing label`);
+        if (!m.blurb) fail(`routine moment ${m.id}: missing blurb`);
+        if (!m.line || m.line.length < 12) fail(`routine moment ${m.id}: missing warm line from the pet`);
+        if (!m.icon || !iconNames.has(m.icon)) fail(`routine moment ${m.id}: icon "${m.icon}" not in icons.js`);
+      }
+      for (const id of ['morning-meal', 'afternoon-play', 'evening-winddown']) {
+        if (!ids.has(id)) fail(`routine should offer the ${id} moment`);
+      }
+    }
+
+    const shimStore34 = path.join(shimDir, 'store_routine_shim.mjs');
+    fs.writeFileSync(shimStore34, `export * from '${SRC}/store.js';\n`);
+    const store34 = await import('file://' + shimStore34);
+    if (typeof store34.localDayKey !== 'function') fail('store.localDayKey missing');
+    else if (store34.localDayKey(new Date(2026, 0, 2, 15, 0)) !== '2026-01-02') fail('localDayKey should format the local day');
+    if (typeof store34.routineFor !== 'function' || typeof store34.setRoutine !== 'function') fail('routine store helpers missing');
+    else {
+      const rid = 'pet_routine_check';
+      if (store34.getState().routines) delete store34.getState().routines[rid];
+      const emptyR = store34.routineFor(rid, '2026-02-01');
+      if (emptyR.moments.length || emptyR.done.length || emptyR.folded) fail('a fresh routine should be empty and unfolded');
+      const capped = store34.setRoutine(rid, { moments: ['morning-meal', 'afternoon-play', 'evening-winddown', 'quiet-sit'] }, '2026-02-01');
+      if (capped.moments.length !== 3) fail('a routine should hold at most three moments');
+      const dup = store34.setRoutine(rid, { moments: ['morning-meal', 'morning-meal', 'afternoon-play'] }, '2026-02-01');
+      if (dup.moments.length !== 2) fail('a routine should not repeat the same moment');
+      store34.setRoutine(rid, {
+        moments: ['morning-meal', 'afternoon-play', 'evening-winddown'],
+        done: ['morning-meal', 'not-a-moment'],
+        claimed: ['afternoon-play', 'not-a-moment'],
+      }, '2026-02-01');
+      const ticked = store34.routineFor(rid, '2026-02-01');
+      if (!ticked.done.includes('morning-meal') || ticked.done.includes('not-a-moment')) fail('routine ticks should only keep chosen moments');
+      if (!ticked.claimed.includes('afternoon-play') || ticked.claimed.includes('not-a-moment')) fail('routine rewards should only keep chosen moments');
+      const nextDay = store34.routineFor(rid, '2026-02-02');
+      if (nextDay.moments.length !== 3) fail('a new day should keep the chosen routine moments');
+      if (nextDay.done.length !== 0 || nextDay.claimed.length !== 0) fail('a new day should start the ticks fresh with no penalty');
+      store34.setRoutine(rid, { folded: true }, '2026-02-02');
+      if (!store34.routineFor(rid, '2026-02-02').folded) fail('the routine card should remember being folded away');
+      if (!store34.routineFor(rid, '2026-02-03').folded) fail('folded state should carry across days');
+      if (store34.getState().routines) delete store34.getState().routines[rid];
+    }
+
+    if (typeof engine.routineMomentLift !== 'function') fail('engine.routineMomentLift missing');
+    else {
+      const routinePet = engine.candidateToPet(engine.storeRoster('2026-12-12')[0], { name: 'Routine', owner: { id: 'o1', name: 'Sam' } });
+      routinePet.care.needs.happiness = 50;
+      routinePet.care.needs.bond = 20;
+      const lift = engine.routineMomentLift(routinePet, 'afternoon-play');
+      if (!lift || !lift.line) fail('ticking a routine moment should give a warm line from the pet');
+      if (!(routinePet.care.needs.happiness > 50)) fail('ticking a routine moment should lift happiness');
+      if (!(routinePet.care.needs.bond > 20)) fail('ticking a routine moment should lift bond');
+      const happyBefore = routinePet.care.needs.happiness;
+      if (engine.routineMomentLift(routinePet, 'not-a-moment') !== null) fail('an unknown routine moment should be ignored');
+      if (routinePet.care.needs.happiness !== happyBefore) fail('an unknown routine moment should not change needs');
+    }
+
+    const screensSrc34 = read('screens.js');
+    const cssSrc34 = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
+    if (!screensSrc34.includes('function routineCard')) fail('home should have a Today routine card');
+    if (!screensSrc34.includes('data-routine-step') || !screensSrc34.includes('role="checkbox"')) fail('routine steps should be tickable checkboxes');
+    if (!screensSrc34.includes('data-routine="fold"') || !screensSrc34.includes('data-routine="unfold"')) fail('the routine card should fold away and open again');
+    if (!screensSrc34.includes('openRoutineSheet') || !screensSrc34.includes('data-routine-pick')) fail('players should choose up to three routine moments');
+    if (!screensSrc34.includes('routineMomentLift(pet')) fail('ticking off a routine moment should use the engine lift');
+    if (!screensSrc34.includes('setRoutine(pet.id')) fail('the routine should be saved per pet');
+    if (!/skip one/i.test(screensSrc34)) fail('the routine card should say skipping a moment is fine');
+    if (!/not a debt|nothing is lost/i.test(screensSrc34)) fail('the routine wording should never guilt the player');
+    if (!cssSrc34.includes('.routine-step') || !cssSrc34.includes('.routine-card__ic')) fail('the routine card needs styles');
+  } catch (e) {
+    fail('daily routine checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('daily routine: chosen moments, ticked off with a lift, folded away, never a guilt trip');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

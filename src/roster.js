@@ -1337,6 +1337,40 @@ export const WALK_ROUTES = [
   },
 ];
 
+/* ---------- daily routine: gentle moments offered, never owed ---------- */
+export const ROUTINE_MOMENTS = [
+  {
+    id: 'morning-meal', label: 'Morning meal', icon: 'bowl',
+    blurb: 'A bowl first thing, or whenever the morning finds you.',
+    line: 'A proper meal to start with. I am ready for the whole day now.',
+  },
+  {
+    id: 'water-break', label: 'Fresh water', icon: 'drop',
+    blurb: 'A cool top-up at some point in the day.',
+    line: 'Fresh and cold. I feel like a new pet.',
+  },
+  {
+    id: 'afternoon-play', label: 'Afternoon play', icon: 'ball',
+    blurb: 'A game, a chase, a bit of nonsense together.',
+    line: 'That was a good game. I am still catching my breath.',
+  },
+  {
+    id: 'evening-brush', label: 'Evening brush', icon: 'brush',
+    blurb: 'A slow brush as the day settles.',
+    line: 'A good brush. I am extremely smooth now.',
+  },
+  {
+    id: 'evening-winddown', label: 'Evening wind-down', icon: 'moon',
+    blurb: 'Lamps low, one last look round the room, and their spot.',
+    line: 'The lamps are low. I am finding my spot.',
+  },
+  {
+    id: 'quiet-sit', label: 'Quiet sit', icon: 'hand',
+    blurb: 'Sit together with nothing to do and nowhere to be.',
+    line: 'Nothing to do and nowhere to be. This is good.',
+  },
+];
+
 /* ---------- mini games ---------- */
 export const GAMES = {
   fetch: { id: 'fetch', name: 'Fetch', blurb: 'Toss, chase, bring it back. Aim where the wind is not.' },
