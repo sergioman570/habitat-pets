@@ -18,6 +18,9 @@ jobs:
       - name: Run data + art + lifecycle validation
         run: node .github/scripts/validate.js ./src
 
+      - name: Run record import and round-trip tests
+        run: node tests/record-import.test.mjs ./src
+
       - name: Check every module parses
         run: |
           fail=0

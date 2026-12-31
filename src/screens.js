@@ -2881,7 +2881,7 @@ export function crossingScreen(ctx) {
 
       <div class="section-title">The record shape</div>
       <div class="card pad">
-        <div class="tiny faint" style="line-height:1.6;margin-bottom:8px">Documented and versioned. Anyone can build against it.</div>
+        <div class="tiny faint" style="line-height:1.6;margin-bottom:8px">Documented and versioned (version 1): the written specification lives in docs/record-shape.md. Anyone can build against it.</div>
         <pre style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;line-height:1.5;overflow-x:auto;margin:0;color:var(--ink-soft)">${esc(RECORD_SHAPE)}</pre>
       </div>
     `,
@@ -2919,34 +2919,44 @@ export function crossingScreen(ctx) {
 }
 
 const RECORD_SHAPE = `{
-  "format": "habitat.pet", "version": 1,
-  "id": "pet_...",
-  "name": "Pip",
+  "format": "habitat.pet", "version": 1, "exportedAt": 0,
+  "id": "pet_...", "name": "Pip",
   "kind": "dog" | "cat" | "monkey",
   "breed": "border-collie-id",
   "tier": "free" | "paid",
   "traits": ["athletic", "..."],
   "personality": "curious",
-  "coat": { "base": "#..", "belly": "#..", ... },
-  "stage": "newborn" | "young" | "adult",
+  "coat": { "base": "#..", "shade": "#..", "belly": "#..", "ear": "#..", "nose": "#..", "eye": "#.." },
+  "quirk": "...", "stage": "newborn" | "young" | "adult", "seed": 0,
   "home":     { "habitat": "habitat-pets", "scene": "home", "residence": "..." },
-  "resident": { "id": "owner_sam", "name": "Sam" },
+  "resident": { "id": "owner_sam", "name": "Sam", "kind": "owner" },
   "care": {
-    "needs": { "hunger", "thirst", "cleanliness",
-               "energy", "happiness", "bond" },
-    "lastTick": 0, "lastSeen": 0, "totalCareActions": 0
+    "needs": { "hunger", "thirst", "cleanliness", "energy", "happiness", "bond" },
+    "lastTick", "lastSeen", "lastCare", "totalCareActions", "timesFed", "timesWatered",
+    "timesGroomed", "timesPlayed", "timesPetted", "timesTrained", "careStreakDays",
+    "lastCareDay", "neglectPeak", "daysTogether", "nameKnown", "lastActionAt"
   },
-  "lineage": { "parents": [], "grandparents": [], "origin": "adopted" },
-  "crossings": [ { "at": 0, "direction": "in", "from": "...", "to": "..." } ],
-  "ribbons":  [ { "class": "obedience", "place": 1, "rank": "Novice" } ],
+  "lineage": { "parents": [], "grandparents": [], "origin": "adopted", "siblings": [] },
+  "crossings": [ { "at": 0, "direction": "in", "from": "...", "to": "...", "note": "..." } ],
+  "ribbons":  [ { "id", "at", "class", "className", "place", "rank", "score" } ],
   "tricks": { "sit": 2 },
-  "unlocks": ["toy-ball"],
-  "contest": { "obedience": { "rank": 0, "xp": 0 } },
-  "adventure": null | { "spotId", "moments": ["..."], "step": 0, "picks": [ { "momentId", "choiceId" } ] },
-  "photos": [ { "at": 0, "sceneId": "home", "image": "data:image/..." } ],
-  "seasons": { "active": "autumn", "completed": [] },
-  "times": { "createdAt": 0, "clockOffsetMs": 0 },
-  "flags": { "demo": false, "seeded": false }
+  "training": { "sit": { "progress": 0, "sessions": 0, "best": 0 } },
+  "unlocks": ["toy-ball"], "accessory": null,
+  "contest": { "obedience": { "rank": 0, "xp": 0, "entries": 0, "best": 0, "wins": 0, "qualifying": 0 } },
+  "adventure": null | { "id", "spotId", "startedAt", "minutes", "createdAt", "moments", "step", "picks" },
+  "adventuresDone": 0,
+  "walkLog": [ { "at", "route", "routeId", "finds", "minutes" } ],
+  "photos": [ { "id", "at", "image": "data:image/...", "sceneId", "sceneName", "phase", "dayPart", "mood", "stage", "dateLabel", "width", "height" } ],
+  "memory": { "names", "visits", "lastVisitAt", "lastVisitPart", "lastVisitDay", "counts", "places", "foods", "games", "tricks", "firsts", "recent" },
+  "rhythm": { "windDownDay", "windDownAt", "nightDay", "nightWakes" },
+  "journal": [ { "at", "kind", "text" } ],
+  "counters": { "feeds": 0, "waters": 0, "contests": 0, "...": 0 },
+  "seasons": { "active": "autumn", "completed": [], "progress": {}, "baseline": {} },
+  "times": { "createdAt", "homeAt", "clockOffsetMs", "stageEnteredAt": { "newborn", "young", "adult" }, "lastGrowthCheck" },
+  "samples": { "peakBond": 0, "neglectRun": 0 },
+  "flags": { "demo": false, "seeded": false },
+  "adventureLog": [ { "at", "spot", "spotId", "finds", "story", "season", "path": [ { "moment", "choice", "reply", "story", "find" } ] } ],
+  "crossing": { "from": "habitat-pets", "to": "habitat-store", "at": 0, "mode": "original" | "copy" }
 }`;
 
 /* ---------------------------------------------------------------- PET PROFILE */
