@@ -5,7 +5,7 @@ import { petHeadSVG, petSVG } from './art.js';
 import { sceneSVG, clockPhase } from './scenes.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, confetti, timeAgo,
-  announce, trapFocus,
+  announce, trapFocus, feelingWord,
 } from './ui.js';
 import { sfx, setMuted, unlock as unlockAudio, haptic } from './audio.js';
 import * as E from './engine.js';
@@ -147,6 +147,7 @@ function startTickLoop() {
     // advance the active pet quietly so meters move while you watch
     const pet = currentPet();
     if (!pet) return;
+    maybeDailyReminder();
     const before = JSON.stringify(pet.care.needs);
     E.tick(pet);
     if (JSON.stringify(pet.care.needs) !== before) {
@@ -157,18 +158,45 @@ function startTickLoop() {
 }
 
 function updateLiveMeters(pet) {
+  const s = S.settings();
+  const felt = s.careStyle === 'felt';
+  const gentle = s.gentleMode !== false;
   NEED_KEYS.forEach((k) => {
     const m = document.querySelector(`[data-meter="${k}"]`);
     if (!m) return;
     const fill = m.querySelector('.meter__fill');
     const val = m.querySelector('.meter__val');
-    const v = Math.round(pet.care.needs[k]);
-    if (fill) fill.style.width = `${Math.max(0, Math.min(100, pet.care.needs[k]))}%`;
-    if (val) val.textContent = v;
-    m.classList.toggle('is-low', pet.care.needs[k] < 25);
+    const raw = pet.care.needs[k];
+    const v = Math.round(raw);
+    const low = raw < 25;
+    const word = feelingWord(k, v);
+    const label = NEED_META[k]?.label || k;
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, raw))}%`;
+    if (val) {
+      val.textContent = felt ? word : String(v);
+      val.classList.toggle('meter__val--word', felt);
+    }
+    m.classList.toggle('is-low', low && !gentle);
     m.setAttribute('aria-valuenow', String(v));
-    m.setAttribute('aria-label', `${NEED_META[k]?.label || k}: ${v} out of 100${pet.care.needs[k] < 25 ? ', low' : ''}`);
+    m.setAttribute('aria-label', felt ? `${label}: ${word}` : `${label}: ${v} out of 100${low && !gentle ? ', low' : ''}`);
+    m.setAttribute('title', felt ? `${label}: ${word}` : `${label}: ${v}`);
   });
+}
+
+/* the daily reminder is in-app only: it shows once the chosen local time has
+   passed while the app is open, and never wakes the phone */
+function maybeDailyReminder() {
+  const pet = currentPet();
+  if (!pet || document.hidden) return;
+  const check = S.reminderCheck(new Date());
+  if (!check.due) return;
+  S.setSetting('lastReminderDay', check.day);
+  const gentle = S.settings().gentleMode !== false;
+  const line = gentle
+    ? `A quiet nudge to check in on <b>${esc(pet.name)}</b> when you have a moment.`
+    : `Your ${esc(check.time)} reminder: time to check in on <b>${esc(pet.name)}</b>.`;
+  toast(line, { kind: 'care', ms: 5200 });
+  haptic('soft');
 }
 
 function settleSeasonQuests(pet) {
@@ -243,6 +271,7 @@ function onReturn() {
     sfx('chime');
     haptic('success');
   }
+  maybeDailyReminder();
 }
 
 /* ---------------------------------------------------------------- render */

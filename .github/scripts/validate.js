@@ -1819,6 +1819,121 @@ async function main() {
   }
   ok('accessibility: labelled controls, live regions, sheet focus order, keyboard play and legible reduced motion');
 
+  /* 33. settings as a real preferences surface: care, sound, time and
+     accessibility grouped, an honest in-app-only daily reminder, and a
+     published choice between exact numbers and a softer felt sense */
+  try {
+    const screensSrc33 = read('screens.js');
+    const appSrc33 = read('app.js');
+    const uiSrc33 = read('ui.js');
+    const storeSrc33 = read('store.js');
+
+    const shimStore33 = path.join(shimDir, 'store_prefs_shim.mjs');
+    fs.writeFileSync(shimStore33, `export * from '${SRC}/store.js';\n`);
+    const store33 = await import('file://' + shimStore33);
+    const blankDefaults = store33.getState().settings;
+    if (blankDefaults.careStyle !== 'numbers' && blankDefaults.careStyle !== 'felt') fail('settings should default to a known care style');
+    if (typeof blankDefaults.reminderTime !== 'string') fail('settings should keep a reminder time string');
+    if (!('lastReminderDay' in blankDefaults)) fail('settings should track the last reminder day');
+    if (typeof blankDefaults.notifications !== 'boolean') fail('settings should keep the in-app reminders switch');
+    if (typeof store33.normalizeReminderTime !== 'function') fail('store.normalizeReminderTime missing');
+    if (store33.normalizeReminderTime('8:05') !== '08:05') fail('normalizeReminderTime should zero-pad hours');
+    if (store33.normalizeReminderTime('23:59') !== '23:59') fail('normalizeReminderTime should accept a late time');
+    if (store33.normalizeReminderTime('24:00') !== '') fail('normalizeReminderTime should reject an impossible hour');
+    if (store33.normalizeReminderTime('noon') !== '') fail('normalizeReminderTime should reject non-times');
+    if (typeof store33.reminderCheck !== 'function') fail('store.reminderCheck missing');
+    else {
+      const prefsState = store33.getState().settings;
+      const saved = { reminderTime: prefsState.reminderTime, notifications: prefsState.notifications, lastReminderDay: prefsState.lastReminderDay };
+      prefsState.reminderTime = '08:00';
+      prefsState.notifications = true;
+      prefsState.lastReminderDay = null;
+      const early = store33.reminderCheck(new Date(2026, 0, 2, 7, 30));
+      if (early.due) fail('a reminder should not be due before its time');
+      const dueNow = store33.reminderCheck(new Date(2026, 0, 2, 8, 30));
+      if (!dueNow.due) fail('a reminder should be due after its time has passed today');
+      if (dueNow.day !== '2026-01-02') fail('a reminder check should name the local day');
+      prefsState.lastReminderDay = dueNow.day;
+      const already = store33.reminderCheck(new Date(2026, 0, 2, 9, 0));
+      if (already.due) fail('a reminder should show only once a day');
+      const tomorrow = store33.reminderCheck(new Date(2026, 0, 3, 8, 1));
+      if (!tomorrow.due) fail('a reminder should be due again the next day');
+      prefsState.notifications = false;
+      const muted = store33.reminderCheck(new Date(2026, 0, 4, 12, 0));
+      if (muted.due) fail('reminders should respect the switch being off');
+      prefsState.notifications = true;
+      prefsState.reminderTime = '';
+      const unset = store33.reminderCheck(new Date(2026, 0, 5, 12, 0));
+      if (unset.due) fail('no reminder time should mean no reminder');
+      prefsState.reminderTime = 'not a time';
+      const bad = store33.reminderCheck(new Date(2026, 0, 6, 12, 0));
+      if (bad.due) fail('an invalid reminder time should not fire');
+      prefsState.reminderTime = saved.reminderTime;
+      prefsState.notifications = saved.notifications;
+      prefsState.lastReminderDay = saved.lastReminderDay;
+    }
+
+    /* settings are grouped into care, sound, time and accessibility */
+    for (const title of ['Care', 'Sound', 'Time', 'Accessibility']) {
+      if (!screensSrc33.includes(`<div class="section-title">${title}</div>`)) fail(`settings should group preferences under ${title}`);
+    }
+    if (!screensSrc33.includes('data-care-style="numbers"') || !screensSrc33.includes('data-care-style="felt"')) {
+      fail('settings should offer precise and soft care styles');
+    }
+    if (!screensSrc33.includes('type="time"') || !screensSrc33.includes('for="reminder-time"')) {
+      fail('settings should offer a labelled daily reminder time');
+    }
+    if (!screensSrc33.includes('id="reminder-status"') || !screensSrc33.includes('aria-live="polite"')) {
+      fail('the daily reminder should report its state to assistive tech');
+    }
+    if (!screensSrc33.includes('In-app only') || !screensSrc33.includes('cannot wake your phone')) {
+      fail('the reminder should be honest that it is in-app only');
+    }
+    if (!screensSrc33.includes('reminderStatusText') || !screensSrc33.includes('reminderTime')) {
+      fail('settings should show and save the daily reminder time');
+    }
+    for (const key of ['showMeters', 'gentleMode', 'sound', 'notifications', 'seedLabel']) {
+      if (!screensSrc33.includes(`toggleRow('${key}'`)) fail(`settings should keep the ${key} switch`);
+    }
+    if (!storeSrc33.includes('reminderCheck') || !appSrc33.includes('reminderCheck(')) {
+      fail('the app should check the daily reminder on return and while open');
+    }
+    if (!appSrc33.includes('maybeDailyReminder(') || !appSrc33.includes('lastReminderDay')) {
+      fail('the daily reminder should only show once a day');
+    }
+
+    /* precise or soft: numbers and words both come from the same meter data */
+    const shimUi33 = path.join(shimDir, 'ui_prefs_shim.mjs');
+    fs.writeFileSync(shimUi33, `export * from '${SRC}/ui.js';\n`);
+    const ui33 = await import('file://' + shimUi33);
+    if (typeof ui33.feelingWord !== 'function') fail('ui.feelingWord missing');
+    else {
+      if (ui33.feelingWord('hunger', 90) !== 'Full') fail('a full pet should read full in soft mode');
+      if (ui33.feelingWord('hunger', 10) !== 'Hungry') fail('a hungry pet should read hungry in soft mode');
+      if (ui33.feelingWord('cleanliness', 20) !== 'Mucky') fail('a mucky pet should read mucky in soft mode');
+      if (ui33.feelingWord('energy', 0) !== 'Tired') fail('a tired pet should read tired in soft mode');
+      for (const k of ['hunger', 'thirst', 'cleanliness', 'energy', 'happiness', 'bond']) {
+        const seen = new Set([0, 25, 50, 75, 100].map((v) => ui33.feelingWord(k, v)));
+        if (seen.size < 3) fail(`feelingWord should give distinct words for ${k}`);
+      }
+      const feltMeter = ui33.meterHTML({ key: 'hunger', label: 'Hunger', value: 90, color: '#000', icon: 'bowl', felt: true });
+      if (!feltMeter.includes('Full') || !feltMeter.includes('meter__val--word')) fail('felt meters should show a word instead of a number');
+      const preciseMeter = ui33.meterHTML({ key: 'hunger', label: 'Hunger', value: 90, color: '#000', icon: 'bowl', felt: false });
+      if (!preciseMeter.includes('>90<')) fail('precise meters should still show the exact number');
+      const quietMeter = ui33.meterHTML({ key: 'hunger', label: 'Hunger', value: 10, color: '#000', icon: 'bowl', quiet: true });
+      if (quietMeter.includes('is-low')) fail('gentle mode should keep low meters quiet');
+      const lowMeter = ui33.meterHTML({ key: 'hunger', label: 'Hunger', value: 10, color: '#000', icon: 'bowl', quiet: false });
+      if (!lowMeter.includes('is-low')) fail('low meters should still be marked when gentle mode is off');
+    }
+    if (!appSrc33.includes('feelingWord') || !screensSrc33.includes('feelingWord')) fail('felt mode should reach the live meters and care sheets');
+    if (!screensSrc33.includes('careStyle === \'felt\'') && !screensSrc33.includes("careStyle === 'felt'")) fail('screens should read the care style preference');
+    if (!screensSrc33.includes('gentleMode !== false') || !appSrc33.includes('gentleMode !== false')) fail('gentle mode should quiet urgent dots and low-meter nudges');
+    if (!screensSrc33.includes('seedLabel !== false')) fail('the seed label preference should hide seed and demo chips');
+  } catch (e) {
+    fail('settings preferences checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('preferences: grouped care, sound, time and accessibility, honest in-app reminder, precise or soft numbers');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

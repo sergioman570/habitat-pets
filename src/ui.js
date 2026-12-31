@@ -222,14 +222,34 @@ export function bindTap(node, fn) {
 
 export function pct(v) { return Math.max(0, Math.min(100, v)); }
 
-export function meterHTML({ key, label, value, color, icon: ic, showValue = true }) {
-  const low = value < 25;
+/* Words for a felt sense of care when exact numbers are turned off */
+const FEELING_WORDS = {
+  hunger: ['Full', 'Comfortable', 'Peckish', 'Hungry'],
+  thirst: ['Fresh', 'Comfortable', 'Dry', 'Thirsty'],
+  cleanliness: ['Clean', 'Neat', 'Dusty', 'Mucky'],
+  energy: ['Bright', 'Steady', 'Slow', 'Tired'],
+  happiness: ['Happy', 'Content', 'Quiet', 'Low'],
+  bond: ['Close', 'Warm', 'Learning', 'New'],
+};
+
+export function feelingWord(key, value) {
+  const words = FEELING_WORDS[key] || ['Good', 'Okay', 'Low', 'Very low'];
+  const v = Number(value) || 0;
+  if (v >= 75) return words[0];
+  if (v >= 50) return words[1];
+  if (v >= 25) return words[2];
+  return words[3];
+}
+
+export function meterHTML({ key, label, value, color, icon: ic, showValue = true, felt = false, quiet = false }) {
+  const low = value < 25 && !quiet;
   const rounded = Math.round(value);
-  const spoken = `${label}: ${rounded} out of 100${low ? ', low' : ''}`;
-  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}" role="meter" aria-label="${esc(spoken)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${rounded}" title="${esc(label)}: ${rounded}">
+  const word = feelingWord(key, rounded);
+  const spoken = felt ? `${label}: ${word}` : `${label}: ${rounded} out of 100${low ? ', low' : ''}`;
+  return `<div class="meter ${low ? 'is-low' : ''}" data-meter="${key}" role="meter" aria-label="${esc(spoken)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${rounded}" title="${esc(label)}: ${felt ? word : rounded}">
     <div class="meter__icon" aria-hidden="true">${icon(ic || 'paw')}</div>
     <div class="meter__label" aria-hidden="true">${esc(label)}</div>
-    ${showValue ? `<div class="meter__val" aria-hidden="true">${rounded}</div>` : ''}
+    ${showValue ? `<div class="meter__val ${felt ? 'meter__val--word' : ''}" aria-hidden="true">${felt ? esc(word) : rounded}</div>` : ''}
     <div class="meter__track" aria-hidden="true"><div class="meter__fill" style="width:${pct(value)}%;background:${color}"></div></div>
   </div>`;
 }

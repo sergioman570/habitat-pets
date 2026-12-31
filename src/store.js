@@ -104,9 +104,12 @@ function blank() {
       reducedMotion: false,
       units: 'metric',
       showMeters: true,
+      careStyle: 'numbers',
       notifications: true,
       gentleMode: true,
       seedLabel: true,
+      reminderTime: '',
+      lastReminderDay: null,
       lastSeenTip: 0,
     },
     met: {},
@@ -341,6 +344,30 @@ export function motionReduced() {
   if (state.settings && state.settings.reducedMotion) return true;
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   try { return !!window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+}
+
+/* daily reminder time: stored as "HH:MM" on the device's local clock */
+export function normalizeReminderTime(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value == null ? '' : value).trim());
+  if (!m) return '';
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return '';
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
+/* in-app only: a daily reminder is due inside the app once the local time
+   has passed the chosen time and nothing has been shown today yet */
+export function reminderCheck(now = new Date()) {
+  const s = state.settings || {};
+  const time = normalizeReminderTime(s.reminderTime);
+  if (!time || s.notifications === false) return { due: false, time, day: null };
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  const dueAt = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  if (minutesNow < dueAt) return { due: false, time, day };
+  if (s.lastReminderDay === day) return { due: false, time, day };
+  return { due: true, time, day };
 }
 
 export function setSetting(key, value) {

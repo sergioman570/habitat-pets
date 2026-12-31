@@ -253,6 +253,7 @@ a { color: var(--clay-deep); }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+[hidden] { display: none !important; }
 
 .btn {
   display: inline-flex;
@@ -351,6 +352,12 @@ a { color: var(--clay-deep); }
   letter-spacing: -0.01em;
 }
 select.input { appearance: none; background-image: none; padding-right: 34px; }
+input[type="time"].input {
+  display: block;
+  padding: 0 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 
 .seg {
   display: inline-flex;
@@ -428,6 +435,13 @@ select.input { appearance: none; background-image: none; padding-right: 34px; }
   font-variant-numeric: tabular-nums;
   min-width: 22px;
   text-align: right;
+}
+.meter__val--word {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  min-width: 0;
+  white-space: nowrap;
 }
 .meter.is-low .meter__val { color: var(--clay-deep); }
 .meter.is-low .meter__icon { color: var(--clay-deep); animation: nudge 2.4s ease-in-out infinite; }

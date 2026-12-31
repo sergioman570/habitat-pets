@@ -8,7 +8,7 @@ import { photoCardSVG, PHOTO_CARD } from './photo.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, meterHTML, chip,
   copyToClipboard, download, confetti, timeAgo, fmtClock, fmtDate, ordSuffix, pct,
-  announce, trapFocus,
+  announce, trapFocus, feelingWord,
 } from './ui.js';
 import { sfx, haptic } from './audio.js';
 import {
@@ -82,6 +82,10 @@ export function homeScreen(ctx) {
   const behaviour = brain.state || 'watch';
   const cozy = E.isCozy(pet);
   const cozyLeft = cozy ? E.formatDuration(pet.care.cozyUntil - E.petNow(pet)) : '';
+  const prefs = S.settings();
+  const felt = prefs.careStyle === 'felt';
+  const gentle = prefs.gentleMode !== false;
+  const labels = prefs.seedLabel !== false;
 
   const html = `
   <div class="home">
@@ -122,8 +126,8 @@ export function homeScreen(ctx) {
         </div>
         <div class="pet-hero__badges">
           <span class="chip">${esc(E.dayPartLabel(part))}</span>
-          ${E.isDemoClock(pet) ? chip('Demo', 'demo') : ''}
-          ${pet.flags?.seeded ? chip('Seed pet', 'sun') : ''}
+          ${labels && E.isDemoClock(pet) ? chip('Demo', 'demo') : ''}
+          ${labels && pet.flags?.seeded ? chip('Seed pet', 'sun') : ''}
         </div>
         <div class="pet-hero__bubble" id="pet-bubble" role="button" tabindex="0" aria-live="polite" aria-atomic="true" aria-label="Hear another thing ${esc(pet.name)} might say">${esc(greet.line)}</div>
       </div>
@@ -134,31 +138,32 @@ export function homeScreen(ctx) {
     <div class="card pad" style="margin-top:12px">
       <div class="row row--between" style="margin-bottom:8px">
         <div>
-          <div style="font-size:14px;font-weight:700">${esc(bond.label)} &middot; bond ${Math.round(pet.care.needs.bond)}</div>
+          <div style="font-size:14px;font-weight:700">${esc(bond.label)}${felt ? '' : ` &middot; bond ${Math.round(pet.care.needs.bond)}`}</div>
           <div class="tiny faint">${esc(bond.note)}</div>
         </div>
         <div class="row" style="gap:4px">
           ${icon('heart', '')}
         </div>
       </div>
-      ${S.settings().showMeters ? `<div class="meters-grid">${NEED_KEYS.map((k) => meterHTML({
+      ${prefs.showMeters ? `<div class="meters-grid">${NEED_KEYS.map((k) => meterHTML({
         key: k, label: NEED_META[k].label, value: pet.care.needs[k], color: NEED_META[k].color, icon: NEED_META[k].icon,
+        felt, quiet: gentle,
       })).join('')}</div>` : `<div class="tiny faint">Meters are hidden. Turn them back on in Settings.</div>`}
       ${stageP.next ? `<div class="divider"></div>
         <div class="row row--between tiny faint" style="margin-bottom:5px">
-          <span>Growing toward ${STAGES[stageP.next].label.toLowerCase()}</span><span class="mono">${Math.round(stageP.pct)}%</span>
+          <span>Growing toward ${STAGES[stageP.next].label.toLowerCase()}</span>${felt ? '' : `<span class="mono">${Math.round(stageP.pct)}%</span>`}
         </div>
         <div class="meter__track" style="height:6px"><div class="meter__fill" style="width:${stageP.pct}%;background:var(--sage)"></div></div>
         <div class="tiny faint" style="margin-top:5px">About ${E.formatDuration(stageP.remainingMs)} on the real clock (${E.ageText(pet)}).</div>` : ''}
     </div>
 
     <div class="carebar" id="carebar">
-      ${careButton('feed', 'bowl', 'Feed', pet.care.needs.hunger < 35)}
-      ${careButton('water', 'drop', 'Water', pet.care.needs.thirst < 35)}
-      ${careButton('groom', 'brush', 'Brush', pet.care.needs.cleanliness < 40)}
-      ${careButton('play', 'ball', 'Play', pet.care.needs.happiness < 35)}
+      ${careButton('feed', 'bowl', 'Feed', !gentle && pet.care.needs.hunger < 35)}
+      ${careButton('water', 'drop', 'Water', !gentle && pet.care.needs.thirst < 35)}
+      ${careButton('groom', 'brush', 'Brush', !gentle && pet.care.needs.cleanliness < 40)}
+      ${careButton('play', 'ball', 'Play', !gentle && pet.care.needs.happiness < 35)}
       ${careButton('train', 'star', 'Train', false)}
-      ${careButton('sleep', 'moon', 'Nap', pet.care.needs.energy < 30)}
+      ${careButton('sleep', 'moon', 'Nap', !gentle && pet.care.needs.energy < 30)}
       ${careButton('contest', 'medal', 'Contest', false)}
       ${careButton('adventure', 'map', 'Adventure', false)}
     </div>
@@ -880,17 +885,28 @@ function doPetting(root, ctx, e) {
 }
 
 function refreshMeters(root, pet) {
+  const s = S.settings();
+  const felt = s.careStyle === 'felt';
+  const gentle = s.gentleMode !== false;
   NEED_KEYS.forEach((k) => {
     const m = root.querySelector(`[data-meter="${k}"]`);
     if (!m) return;
     const fill = m.querySelector('.meter__fill');
     const val = m.querySelector('.meter__val');
-    const v = Math.round(pet.care.needs[k]);
-    if (fill) fill.style.width = `${pct(pet.care.needs[k])}%`;
-    if (val) val.textContent = v;
-    m.classList.toggle('is-low', pet.care.needs[k] < 25);
+    const raw = pet.care.needs[k];
+    const v = Math.round(raw);
+    const low = raw < 25;
+    const word = feelingWord(k, v);
+    const label = NEED_META[k]?.label || k;
+    if (fill) fill.style.width = `${pct(raw)}%`;
+    if (val) {
+      val.textContent = felt ? word : String(v);
+      val.classList.toggle('meter__val--word', felt);
+    }
+    m.classList.toggle('is-low', low && !gentle);
     m.setAttribute('aria-valuenow', String(v));
-    m.setAttribute('aria-label', `${NEED_META[k]?.label || k}: ${v} out of 100${pet.care.needs[k] < 25 ? ', low' : ''}`);
+    m.setAttribute('aria-label', felt ? `${label}: ${word}` : `${label}: ${v} out of 100${low && !gentle ? ', low' : ''}`);
+    m.setAttribute('title', felt ? `${label}: ${word}` : `${label}: ${v}`);
   });
 }
 
@@ -933,9 +949,10 @@ function openFeedSheet(ctx, root) {
     { id: 'treat', name: 'A treat', note: 'Happiness, mostly.', ic: 'bone' },
     { id: 'fruit', name: 'Fruit', note: 'A little food and a little water.', ic: 'apple' },
   ];
+  const felt = S.settings().careStyle === 'felt';
   openSheet({
     title: `Feed ${pet.name}`,
-    sub: `Hunger is at ${Math.round(pet.care.needs.hunger)}. ${pet.personality === 'picky' ? 'This one has opinions.' : ''}`,
+    sub: `${felt ? `They seem ${feelingWord('hunger', pet.care.needs.hunger).toLowerCase()}.` : `Hunger is at ${Math.round(pet.care.needs.hunger)}.`} ${pet.personality === 'picky' ? 'This one has opinions.' : ''}`,
     body: `<div class="stack">${foods.map((f) => `
       <button class="listrow" data-food="${f.id}">
         <div class="listrow__ic">${icon(f.ic)}</div>
@@ -961,13 +978,14 @@ function openFeedSheet(ctx, root) {
 
 function openGroomSheet(ctx, root) {
   const { pet } = ctx;
+  const felt = S.settings().careStyle === 'felt';
   openSheet({
     title: `Groom ${pet.name}`,
-    sub: `Cleanliness is at ${Math.round(pet.care.needs.cleanliness)}.`,
+    sub: felt ? `They seem ${feelingWord('cleanliness', pet.care.needs.cleanliness).toLowerCase()}.` : `Cleanliness is at ${Math.round(pet.care.needs.cleanliness)}.`,
     body: `<div class="stack">
       <button class="listrow" data-g="brush">
         <div class="listrow__ic">${icon('brush')}</div>
-        <div class="grow"><div class="listrow__t">Brush the coat</div><div class="listrow__s">Steady, calming, +26 clean</div></div>
+        <div class="grow"><div class="listrow__t">Brush the coat</div><div class="listrow__s">${felt ? 'Steady and calming' : 'Steady, calming, +26 clean'}</div></div>
       </button>
       <button class="listrow" data-g="wash">
         <div class="listrow__ic">${icon('drop')}</div>
@@ -1048,9 +1066,10 @@ export function openTrainSheet(ctx, root) {
     </div>`;
   }).join('');
 
+  const felt = S.settings().careStyle === 'felt';
   openSheet({
     title: 'Obedience course',
-    sub: `${pet.name} is at energy ${Math.round(pet.care.needs.energy)}. Place them, read their tells, cue on the still moment and time the reward.`,
+    sub: `${pet.name} ${felt ? `seems ${feelingWord('energy', pet.care.needs.energy).toLowerCase()}` : `is at energy ${Math.round(pet.care.needs.energy)}`}. Place them, read their tells, cue on the still moment and time the reward.`,
     body: `<div id="trick-list">${render()}</div>
       <div class="divider"></div>
       <button class="btn btn--ghost btn--block" id="name-check">${icon('user')} Practise their name</button>`,
@@ -2535,6 +2554,7 @@ function openHerbariumPage(breed, entry) {
 export function accountScreen(ctx) {
   const { account, pets } = ctx;
   const access = S.accountAccess(account);
+  const labels = S.settings().seedLabel !== false;
   return {
     title: 'Account',
     sub: account ? `@${esc(account.handle)}` : 'Not signed in',
@@ -2561,7 +2581,7 @@ export function accountScreen(ctx) {
       <div class="section-title">Your pets <small>${pets.length}</small></div>
       ${pets.length ? `<div class="stack">${pets.map((p) => `<div class="listrow">
         <div class="petcard__av" style="width:44px;height:44px">${petAvatar(p)}</div>
-        <div class="grow"><div class="listrow__t">${esc(p.name)}</div><div class="listrow__s">${esc(breedById(p.breed).name)} \u00b7 ${esc(STAGES[p.stage].label)}${p.flags?.seeded ? ' \u00b7 seed pet' : ''}</div></div>
+        <div class="grow"><div class="listrow__t">${esc(p.name)}</div><div class="listrow__s">${esc(breedById(p.breed).name)} \u00b7 ${esc(STAGES[p.stage].label)}${labels && p.flags?.seeded ? ' \u00b7 seed pet' : ''}</div></div>
         <button class="btn btn--sm btn--ghost" data-view="${p.id}">Open</button>
       </div>`).join('')}</div>` : `<div class="empty">${icon('paw')}<p>No pets yet.</p></div>`}
 
@@ -2615,25 +2635,62 @@ export function settingRow(title, sub, control) {
 
 /* ---------------------------------------------------------------- SETTINGS */
 
+function reminderStatusText(s) {
+  const time = S.normalizeReminderTime(s.reminderTime);
+  if (s.notifications === false) return 'In-app reminders are off.';
+  if (!time) return 'No daily reminder set. Choose a time for a quiet nudge inside the app.';
+  return `Set for ${time}. In-app only: it shows next time the app is open after ${time} and cannot wake your phone.`;
+}
+
 export function settingsScreen(ctx) {
   const s = S.settings();
   const pet = ctx.pet;
   const seam = S.crossingSeam();
+  const timeValue = S.normalizeReminderTime(s.reminderTime);
+  const careFelt = s.careStyle === 'felt';
   return {
     title: 'Settings',
-    sub: 'Sound, motion, time, honesty',
+    sub: 'Care, sound, time and accessibility',
     html: `
+      <div class="section-title">Care</div>
       <div class="card pad">
-        ${toggleRow('sound', 'Sound', 'Little clicks and chimes. Nothing loud.', s.sound)}
-        ${toggleRow('reducedMotion', 'Reduce motion', 'Stops particles, confetti and idle motion. The device reduced-motion setting is always respected too.', s.reducedMotion)}
-        ${toggleRow('showMeters', 'Show care meters', 'Turn off for a softer, less managerial game.', s.showMeters)}
-        ${toggleRow('gentleMode', 'Gentle mode', 'Keeps notifications kind and never nags.', s.gentleMode)}
-        ${toggleRow('seedLabel', 'Label seed and demo content', 'Honest badges on anything not raised by you.', s.seedLabel)}
+        <div class="settingrow" style="flex-direction:column;align-items:stretch;gap:10px">
+          <div>
+            <div class="settingrow__t">Care style</div>
+            <div class="settingrow__s">Precise shows exact numbers and meters. Soft shows how they seem, with words instead of figures.</div>
+          </div>
+          <div class="seg" role="group" aria-label="Care style">
+            <button class="seg__btn ${careFelt ? '' : 'is-on'}" type="button" data-care-style="numbers" aria-pressed="${careFelt ? 'false' : 'true'}">Precise numbers</button>
+            <button class="seg__btn ${careFelt ? 'is-on' : ''}" type="button" data-care-style="felt" aria-pressed="${careFelt ? 'true' : 'false'}">Soft words</button>
+          </div>
+        </div>
+        ${toggleRow('showMeters', 'Show care meters', 'The bars and figures under the room. Turn off for a softer, less managerial game.', s.showMeters)}
+        ${toggleRow('gentleMode', 'Gentle mode', 'Keeps urgent dots and low-meter nudges quiet, and softens reminders.', s.gentleMode)}
       </div>
 
-      ${pet ? `<div class="section-title">Demo clock <small>for testing</small></div>
+      <div class="section-title">Sound</div>
       <div class="card pad">
-        <div class="tiny faint" style="margin-bottom:10px;line-height:1.55">Care and growth run on the real clock. This shifts one pet's clock forward so growth and decay can be tested without waiting. It is labelled everywhere it is active and written into the record, so an export never lies about it.</div>
+        ${toggleRow('sound', 'Sound', 'Little clicks and chimes. Nothing loud.', s.sound)}
+      </div>
+
+      <div class="section-title">Time</div>
+      <div class="card pad">
+        ${toggleRow('notifications', 'In-app reminders', 'Reminders show inside the app only. Nothing is pushed to your phone and nothing wakes it.', s.notifications)}
+        <div class="settingrow" style="flex-direction:column;align-items:stretch;gap:8px">
+          <div>
+            <label class="settingrow__t" for="reminder-time" style="display:block">Daily reminder time</label>
+            <div class="settingrow__s" style="margin-top:4px">In-app only. There are no push notifications here, so this cannot wake your phone; it appears next time the app is open after this time and only once a day.</div>
+          </div>
+          <div class="row" style="gap:8px;align-items:center">
+            <input class="input" type="time" id="reminder-time" value="${esc(timeValue)}" style="max-width:150px" aria-describedby="reminder-status">
+            <button class="btn btn--sm btn--ghost" type="button" id="reminder-clear" ${timeValue ? '' : 'hidden'}>Clear</button>
+          </div>
+          <div class="tiny faint" id="reminder-status" role="status" aria-live="polite" style="line-height:1.5">${esc(reminderStatusText(s))}</div>
+        </div>
+      </div>
+      ${pet ? `<div class="card pad" style="margin-top:10px">
+        <div style="font-weight:650;font-size:14px">Demo clock <span class="tiny faint">for testing</span></div>
+        <div class="tiny faint" style="margin:6px 0 10px;line-height:1.55">Care and growth run on the real clock. This shifts this pet's clock forward so growth and decay can be tested without waiting. It is labelled everywhere it is active and written into the record, so an export never lies about it.</div>
         <div class="row row--between" style="margin-bottom:10px">
           <div>
             <div style="font-weight:650;font-size:14px">${E.isDemoClock(pet) ? 'Clock is shifted' : 'Clock is real time'}</div>
@@ -2642,13 +2699,19 @@ export function settingsScreen(ctx) {
           ${E.isDemoClock(pet) ? chip('Demo', 'demo') : chip('Real time', 'sage')}
         </div>
         <div class="row wrap" style="gap:6px">
-          <button class="btn btn--sm btn--ghost" data-clock="1">+1 hour</button>
-          <button class="btn btn--sm btn--ghost" data-clock="6">+6 hours</button>
-          <button class="btn btn--sm btn--ghost" data-clock="24">+1 day</button>
-          <button class="btn btn--sm btn--ghost" data-clock="96">+4 days</button>
-          <button class="btn btn--sm btn--ghost" data-clock="0" ${E.isDemoClock(pet) ? '' : 'disabled'}>Reset</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-clock="1">+1 hour</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-clock="6">+6 hours</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-clock="24">+1 day</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-clock="96">+4 days</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-clock="0" ${E.isDemoClock(pet) ? '' : 'disabled'}>Reset</button>
         </div>
       </div>` : ''}
+
+      <div class="section-title">Accessibility</div>
+      <div class="card pad">
+        ${toggleRow('reducedMotion', 'Reduce motion', 'Stops particles, confetti and idle motion. The device reduced-motion setting is always respected too.', s.reducedMotion)}
+        ${toggleRow('seedLabel', 'Label seed and demo content', 'Honest badges on anything not raised by you. Turn off to hide the seed and demo chips.', s.seedLabel)}
+      </div>
 
       <div class="section-title">The Habitat link</div>
       <div class="card pad">
@@ -2664,18 +2727,52 @@ export function settingsScreen(ctx) {
             <div class="settingrow__t">The crossing seam</div>
             <div class="settingrow__s">${esc(seam.detail)} ${esc(seam.controlledBy)} The switch, the preview of what crosses and a diff against the stored pet all live on the Habitat link screen.</div>
           </div>
-          <button class="btn btn--sm btn--ghost" id="open-link">${icon('swap')} Open</button>
+          <button class="btn btn--sm btn--ghost" id="open-link" type="button">${icon('swap')} Open</button>
         </div>
       </div>
 
       <div class="section-title">This device</div>
       <div class="card pad" style="padding-top:4px">
-        ${settingRow('Reset all data', 'Wipes every account and pet on this device.', `<button class="btn btn--sm btn--ghost" id="reset-all" style="color:var(--clay-deep)">Reset</button>`)}
+        ${settingRow('Reset all data', 'Wipes every account and pet on this device.', `<button class="btn btn--sm btn--ghost" id="reset-all" type="button" style="color:var(--clay-deep)">Reset</button>`)}
       </div>
       <div class="tiny faint center" style="margin:18px 0 6px">Habitat Pets \u00b7 local-first \u00b7 no payments, no store, nothing for sale</div>
     `,
     mount: (root) => {
       root.querySelector('#open-link')?.addEventListener('click', () => ctx.go('link'));
+      const syncReminder = (focusInput = false) => {
+        const cur = S.settings();
+        const norm = S.normalizeReminderTime(cur.reminderTime);
+        const status = root.querySelector('#reminder-status');
+        const clear = root.querySelector('#reminder-clear');
+        const input = root.querySelector('#reminder-time');
+        if (status) status.textContent = reminderStatusText(cur);
+        if (clear) clear.hidden = !norm;
+        if (input) {
+          input.value = norm;
+          if (focusInput) { try { input.focus(); } catch (e) {} }
+        }
+      };
+      root.querySelectorAll('[data-care-style]').forEach((b) => b.addEventListener('click', () => {
+        const style = b.dataset.careStyle === 'felt' ? 'felt' : 'numbers';
+        S.setSetting('careStyle', style);
+        root.querySelectorAll('[data-care-style]').forEach((x) => {
+          const on = (x.dataset.careStyle === 'felt' ? 'felt' : 'numbers') === style;
+          x.classList.toggle('is-on', on);
+          x.setAttribute('aria-pressed', String(on));
+        });
+        sfx('tap');
+        haptic('soft');
+      }));
+      root.querySelector('#reminder-time')?.addEventListener('change', (e) => {
+        S.setSetting('reminderTime', S.normalizeReminderTime(e.target.value));
+        haptic('soft');
+        syncReminder(false);
+      });
+      root.querySelector('#reminder-clear')?.addEventListener('click', () => {
+        S.setSetting('reminderTime', '');
+        haptic('soft');
+        syncReminder(true);
+      });
       root.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
         const key = b.dataset.toggle;
         const v = b.getAttribute('aria-checked') !== 'true';
@@ -2683,6 +2780,7 @@ export function settingsScreen(ctx) {
         S.setSetting(key, v);
         if (key === 'sound') { sfx('tap'); ctx.applySound(); }
         haptic('soft');
+        if (key === 'notifications') syncReminder(false);
         if (key === 'reducedMotion') { ctx.applyMotion(); ctx.rerenderSoft(); root.querySelector(`[data-toggle="${key}"]`)?.focus(); }
         if (key === 'showMeters') { ctx.rerenderSoft(); root.querySelector(`[data-toggle="${key}"]`)?.focus(); }
       }));
@@ -2712,7 +2810,7 @@ export function settingsScreen(ctx) {
 function toggleRow(key, title, sub, value) {
   return `<div class="settingrow">
     <div class="grow"><div class="settingrow__t">${esc(title)}</div><div class="settingrow__s">${esc(sub)}</div></div>
-    <button class="switch" role="switch" aria-checked="${!!value}" data-toggle="${key}" aria-label="${esc(title)}"></button>
+    <button class="switch" type="button" role="switch" aria-checked="${!!value}" data-toggle="${key}" aria-label="${esc(title)}"></button>
   </div>`;
 }
 
@@ -3042,13 +3140,16 @@ export function petProfileScreen(ctx) {
   const tricks = Object.entries(pet.tricks || {});
   const memSummary = E.memorySummary(pet);
   const album = E.photoAlbum(pet);
+  const prefs = S.settings();
+  const felt = prefs.careStyle === 'felt';
+  const labels = prefs.seedLabel !== false;
   return {
     title: pet.name,
     sub: `${KINDS[pet.kind].label} \u00b7 ${breed.name} \u00b7 ${STAGES[pet.stage].label}`,
     html: `
       <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:14px">
         <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:86%">${petSVG(breed, { stageId: pet.stage, mood: 'happy', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null })}</div></div>
-        ${pet.flags?.seeded ? `<div style="position:absolute;top:12px;right:12px">${chip('Seed pet', 'sun')}</div>` : ''}
+        ${labels && pet.flags?.seeded ? `<div style="position:absolute;top:12px;right:12px">${chip('Seed pet', 'sun')}</div>` : ''}
       </div>
 
       <div class="card pad">
@@ -3057,7 +3158,7 @@ export function petProfileScreen(ctx) {
             <div style="font-family:var(--font-display);font-size:19px">${esc(bond.label)}</div>
             <div class="tiny faint">${esc(bond.note)}</div>
           </div>
-          <div class="tiny faint mono">${Math.round(bond.value)}</div>
+          <div class="tiny faint ${felt ? '' : 'mono'}">${felt ? esc(feelingWord('bond', bond.value)) : Math.round(bond.value)}</div>
         </div>
         <div class="meter__track" style="height:8px"><div class="meter__fill" style="width:${bond.value}%;background:linear-gradient(90deg,#d9758a,#e8a0a8)"></div></div>
       </div>
