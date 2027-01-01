@@ -1853,9 +1853,10 @@ function openAdoptSheet(cand, ctx) {
     title: `Meet a ${breed.name}`,
     sub: `${esc(breed.blurb)}`,
     body: `
-      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:14px">
-        <div style="position:absolute;inset:0;display:grid;place-items:center">
-          <div style="width:86%">${petSVG(breed, { stageId: stage, mood: 'happy', label: breed.name })}</div>
+      <div class="stage" style="aspect-ratio:1/1;margin-bottom:14px">
+        ${sceneSVG('garden', clockPhase(new Date()))}
+        <div class="meet-pet">
+          ${petSVG(breed, { stageId: stage, mood: 'happy', label: breed.name })}
         </div>
       </div>
       <dl class="kv" style="margin-bottom:14px">

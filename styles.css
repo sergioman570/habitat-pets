@@ -2051,3 +2051,15 @@ body {
 }
 .welcome-card p { font-size: 13px; line-height: 1.5; margin: 0 0 16px; color: rgba(255, 249, 239, 0.92); }
 .welcome-card .btn { min-width: 180px; }
+
+/* meeting a pet in the garden */
+.meet-pet {
+  position: absolute;
+  left: 50%;
+  bottom: 3%;
+  width: 66%;
+  transform: translateX(-50%);
+  z-index: 2;
+  filter: drop-shadow(0 10px 14px rgba(38, 26, 14, 0.28));
+}
+.meet-pet svg { width: 100%; height: auto; display: block; }

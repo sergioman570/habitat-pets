@@ -247,34 +247,83 @@ export function mountFetch(wrap, opts = {}) {
   function draw() {
     ctx.clearRect(0, 0, w, h);
     // sky
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#bfe0ee');
-    sky.addColorStop(0.62, '#e6f0dc');
-    sky.addColorStop(1, '#dfd3b8');
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.74);
+    sky.addColorStop(0, '#b6dbee');
+    sky.addColorStop(0.62, '#e9f2dd');
+    sky.addColorStop(1, '#f2e6c8');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    // distant hills
-    ctx.fillStyle = '#a9c48a';
+    ctx.fillRect(0, 0, w, h * 0.76);
+    // low sun with a wide warm glow
+    const sunX = w * 0.82, sunY = h * 0.15, sunR = h * 0.085;
+    const glow = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 3.6);
+    glow.addColorStop(0, 'rgba(255,236,180,0.8)');
+    glow.addColorStop(1, 'rgba(255,236,180,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sunX - sunR * 3.6, sunY - sunR * 3.6, sunR * 7.2, sunR * 7.2);
+    ellipse(ctx, sunX, sunY, sunR, sunR, '#fff3cc');
+    // slow clouds
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    for (const [cx, cy, cr] of [[0.22, 0.16, 0.075], [0.5, 0.09, 0.055], [0.66, 0.25, 0.05]]) {
+      const x = w * cx, y = h * cy, r = h * cr;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 1.5, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + r * 0.7, y + r * 0.2, r, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - r * 0.7, y + r * 0.24, r * 0.85, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // hills, two depths
+    ctx.fillStyle = '#b9d09c';
     ctx.beginPath();
-    ctx.moveTo(0, h * 0.52);
-    ctx.quadraticCurveTo(w * 0.24, h * 0.42, w * 0.48, h * 0.5);
-    ctx.quadraticCurveTo(w * 0.74, h * 0.58, w, h * 0.48);
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
+    ctx.moveTo(0, h * 0.56);
+    ctx.quadraticCurveTo(w * 0.2, h * 0.44, w * 0.42, h * 0.54);
+    ctx.quadraticCurveTo(w * 0.68, h * 0.64, w, h * 0.5);
+    ctx.lineTo(w, h * 0.78);
+    ctx.lineTo(0, h * 0.78);
     ctx.fill();
+    ctx.fillStyle = '#a3c086';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.62);
+    ctx.quadraticCurveTo(w * 0.3, h * 0.52, w * 0.6, h * 0.62);
+    ctx.quadraticCurveTo(w * 0.82, h * 0.68, w, h * 0.6);
+    ctx.lineTo(w, h * 0.78);
+    ctx.lineTo(0, h * 0.78);
+    ctx.fill();
+    // a tree at each edge of the park
+    const tree = (tx, ty, s) => {
+      ctx.fillStyle = '#8a6a45';
+      ctx.fillRect(tx - s * 0.07, ty - s * 0.8, s * 0.14, s * 0.82);
+      ellipse(ctx, tx, ty - s * 1.05, s * 0.62, s * 0.5, '#7fa864');
+      ellipse(ctx, tx - s * 0.38, ty - s * 0.88, s * 0.4, s * 0.32, '#8fb774');
+      ellipse(ctx, tx + s * 0.36, ty - s * 0.9, s * 0.36, s * 0.3, '#76995c');
+      ellipse(ctx, tx - s * 0.12, ty - s * 1.24, s * 0.3, s * 0.24, '#96be7a');
+    };
+    tree(w * 0.07, h * 0.7, h * 0.24);
+    tree(w * 0.94, h * 0.68, h * 0.2);
     // ground
     const grd = ctx.createLinearGradient(0, h * 0.66, 0, h);
-    grd.addColorStop(0, '#c3d49c');
-    grd.addColorStop(1, '#a8bd7f');
+    grd.addColorStop(0, '#c9d9a2');
+    grd.addColorStop(0.5, '#b6ca8d');
+    grd.addColorStop(1, '#9fb77a');
     ctx.fillStyle = grd;
     ctx.fillRect(0, h * 0.7, w, h * 0.3);
-    // grass tufts
-    ctx.strokeStyle = 'rgba(110,140,80,0.4)';
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 5; i++) ctx.fillRect(0, h * 0.72 + i * h * 0.055, w, h * 0.028);
+    ctx.fillStyle = 'rgba(90,120,70,0.18)';
+    ctx.fillRect(0, h * 0.7, w, h * 0.012);
+    // grass tufts and small flowers
+    ctx.strokeStyle = 'rgba(110,140,80,0.42)';
     ctx.lineWidth = 1.4;
     for (let i = 0; i < 26; i++) {
       const x = ((i * 53) % w);
       const y = h * 0.74 + ((i * 31) % (h * 0.22));
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 2, y - 6); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x - 2, y - 6);
+      ctx.moveTo(x + 3, y); ctx.lineTo(x + 4, y - 5);
+      ctx.stroke();
+    }
+    for (const [fx, fy, fc] of [[0.16, 0.86, '#f7d98a'], [0.38, 0.92, '#f2b6c4'], [0.62, 0.84, '#fffdf4'], [0.8, 0.93, '#f7d98a'], [0.92, 0.82, '#f2b6c4']]) {
+      ellipse(ctx, w * fx, h * fy, 3.2, 3.2, fc);
+      ellipse(ctx, w * fx, h * fy, 1.1, 1.1, '#e8b04b');
     }
     // wind indicator
     ctx.save();
