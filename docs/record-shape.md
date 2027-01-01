@@ -165,6 +165,8 @@ that is exported, imported or carried through a crossing arrives as the same pet
 | `foods` | object\<string, integer\> | Food id → times fed. |
 | `games` | object\<string, integer\> | Game id → times played. |
 | `tricks` | object\<string, integer\> | Trick id → practice count. |
+| `toys` | object\<string, integer\> | Toy id → times played with. |
+| `rests` | object\<string, integer\> | Room spot id → times the pet rested there. |
 | `firsts` | object | First-time timestamps; see `firsts`. |
 | `recent` | array\<RecentMemory\> | Up to 10 recent shared moments, newest first; see `recent`. |
 

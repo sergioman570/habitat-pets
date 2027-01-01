@@ -629,7 +629,7 @@ function mountHome(root, ctx) {
     }
     sfx('winddown');
     haptic('light');
-    petNotice(pet, pick(SPEECH.windDown), { mood: 'care' });
+    petNotice(pet, pick(res.favourite ? SPEECH.favRestUse : SPEECH.windDown), { mood: 'care' });
     ctx.save();
     ctx.rerenderSoft();
     playCareBeat('winddown', root);
@@ -649,10 +649,10 @@ function toggleLie(root, ctx) {
     ctx.rerenderSoft();
     playCareBeat('getup', root);
   } else {
-    E.careLie(pet);
+    const res = E.careLie(pet);
     sfx('lie');
     haptic('light');
-    petNotice(pet, pick(SPEECH.cozy), { mood: 'care' });
+    petNotice(pet, pick(res && res.favourite ? SPEECH.favRestUse : SPEECH.cozy), { mood: 'care' });
     ctx.save();
     ctx.rerenderSoft();
     playCareBeat('lie', root);
@@ -1117,10 +1117,10 @@ function handleCare(act, root, ctx) {
     case 'play': return openPlaySheet(ctx, root);
     case 'train': return openTrainSheet(ctx, root);
     case 'sleep': {
-      E.careSleep(pet);
+      const res = E.careSleep(pet);
       sfx('sleep');
       haptic('soft');
-      petNotice(pet, 'Curled up. Quiet, please.');
+      petNotice(pet, res && res.favourite ? pick(SPEECH.favRestUse) : 'Curled up. Quiet, please.');
       ctx.save(); ctx.rerenderSoft();
       playCareBeat('sleep', root);
       return;
@@ -1139,13 +1139,14 @@ function openFeedSheet(ctx, root) {
     { id: 'fruit', name: 'Fruit', note: 'A little food and a little water.', ic: 'apple' },
   ];
   const felt = S.settings().careStyle === 'felt';
+  const favFood = E.favouriteFor(pet, 'food');
   openSheet({
     title: `Feed ${pet.name}`,
     sub: `${felt ? `They seem ${feelingWord('hunger', pet.care.needs.hunger).toLowerCase()}.` : `Hunger is at ${Math.round(pet.care.needs.hunger)}.`} ${pet.personality === 'picky' ? 'This one has opinions.' : ''}`,
     body: `<div class="stack">${foods.map((f) => `
       <button class="listrow" data-food="${f.id}">
         <div class="listrow__ic">${icon(f.ic)}</div>
-        <div class="grow"><div class="listrow__t">${f.name}</div><div class="listrow__s">${f.note}</div></div>
+        <div class="grow"><div class="listrow__t">${f.name}${favFood === f.id ? ` <span class="fav-mark" role="img" aria-label="favourite">${icon('heart', 'fav-heart')}</span>` : ''}</div><div class="listrow__s">${f.note}</div></div>
         ${icon('chev', 'listrow__chev')}
       </button>`).join('')}</div>`,
     onMount: (body) => {
@@ -1155,7 +1156,7 @@ function openFeedSheet(ctx, root) {
           B.goToSpot(pet, 'bowl');
           sfx('feed');
           haptic('light');
-          petNotice(pet, pick(SPEECH.feed));
+          petNotice(pet, pick(res && res.favourite ? SPEECH.favFoodUse : SPEECH.feed));
           ctx.save();
           closeSheet();
           ctx.rerenderSoft();
@@ -1202,6 +1203,7 @@ function openPlaySheet(ctx, root) {
   const { pet } = ctx;
   const toys = E.availableToys(pet);
   const games = Object.values(GAMES);
+  const favToy = E.favouriteFor(pet, 'toy');
   openSheet({
     title: `Play with ${pet.name}`,
     sub: pet.care.needs.energy < 20 ? 'They are very tired. Play will be short.' : 'Pick something to do together.',
@@ -1214,7 +1216,7 @@ function openPlaySheet(ctx, root) {
       ${toys.length ? `<div class="divider"></div><div class="tiny faint" style="margin-bottom:6px">Toys add a little extra</div>
       ${toys.map((t) => `<button class="listrow" data-toy="${t.id}">
         <div class="listrow__ic">${icon(t.id === 'toy-ball' ? 'ball' : t.id === 'toy-rope' ? 'rope' : 'puzzle')}</div>
-        <div class="grow"><div class="listrow__t">${t.name}</div><div class="listrow__s">${t.note}</div></div>
+        <div class="grow"><div class="listrow__t">${esc(t.name)}${favToy === t.id ? ` <span class="fav-mark" role="img" aria-label="favourite">${icon('heart', 'fav-heart')}</span>` : ''}</div><div class="listrow__s">${esc(t.note)}</div></div>
       </button>`).join('')}` : ''}
     </div>`,
     onMount: (body) => {
@@ -3554,7 +3556,7 @@ const RECORD_SHAPE = `{
   "adventuresDone": 0,
   "walkLog": [ { "at", "route", "routeId", "finds", "minutes" } ],
   "photos": [ { "id", "at", "image": "data:image/...", "sceneId", "sceneName", "phase", "dayPart", "mood", "stage", "dateLabel", "width", "height" } ],
-  "memory": { "names", "visits", "lastVisitAt", "lastVisitPart", "lastVisitDay", "counts", "places", "foods", "games", "tricks", "firsts", "recent" },
+  "memory": { "names", "visits", "lastVisitAt", "lastVisitPart", "lastVisitDay", "counts", "places", "foods", "games", "tricks", "toys", "rests", "firsts", "recent" },
   "rhythm": { "windDownDay", "windDownAt", "nightDay", "nightWakes" },
   "journal": [ { "at", "kind", "text" } ],
   "counters": { "feeds": 0, "waters": 0, "contests": 0, "...": 0 },
@@ -3575,6 +3577,7 @@ export function petProfileScreen(ctx) {
   const bond = E.bondSummary(pet);
   const tricks = Object.entries(pet.tricks || {});
   const memSummary = E.memorySummary(pet);
+  const favSummary = E.favouriteSummary(pet);
   const album = E.photoAlbum(pet);
   const prefs = S.settings();
   const felt = prefs.careStyle === 'felt';
@@ -3635,6 +3638,14 @@ export function petProfileScreen(ctx) {
           <dt>Age</dt><dd>${esc(E.ageText(pet))}</dd>
         </dl>
         <div class="banner banner--note" style="margin-top:12px">${icon('info')}<div>${esc(PERSONALITIES[pet.personality]?.line || '')} They ${esc(pet.quirk || 'have their own way of doing things')}.</div></div>
+      </div>
+
+      <div class="section-title">Favourite things <small>${favSummary.knownCount ? `${favSummary.knownCount} of 3 found` : 'still finding out'}</small></div>
+      <div class="card pad">
+        ${favSummary.rows.map((r) => `<div class="tiny" style="line-height:1.6;margin-bottom:3px">${r.known
+          ? `<span class="fav-mark" role="img" aria-label="favourite">${icon('heart', 'fav-heart')}</span> <b>${esc(r.title)}:</b> ${esc(r.name)}`
+          : `<span class="faint">${esc(r.title)}: ${r.hint ? `seems to like ${esc(r.hint)} so far` : 'still finding out'}</span>`}</div>`).join('')}
+        <div class="tiny faint" style="margin-top:8px;line-height:1.55">Nothing here is chosen up front: ${esc(pet.name)} learns a favourite from what you actually feed, play with and settle down with.</div>
       </div>
 
       <div class="section-title">What they remember about you <small>${esc(memSummary.tier === 'stranger' ? 'still learning' : memSummary.tier)}</small></div>
@@ -3869,6 +3880,8 @@ export function decorateScreen(ctx) {
   const breed = breedById(pet.breed);
   const saved = E.decorList(pet);
   const shelf = E.unlockedFurnishings(pet);
+  const favRest = E.favouriteFor(pet, 'rest');
+  const favRestLabel = favRest ? E.favouriteLabel('rest', favRest) : '';
 
   return {
     title: 'Decorate the room',
@@ -3890,14 +3903,14 @@ export function decorateScreen(ctx) {
             <div class="decor-scene" id="decor-scene">${sceneSVG('home', phase, season, saved)}</div>
             <div class="decor-pet" id="decor-pet" aria-hidden="true">${petSVG(breed, { stageId: pet.stage, mood: 'content', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null, label: pet.name })}</div>
             <div class="decor-spots" id="decor-spots">
-              ${ROOM_SPOTS.map((s) => `<button class="decor-spot" type="button" data-spot="${s.id}" data-kind="${s.kind}" tabindex="-1" aria-label="${esc(s.label)} spot"><span class="decor-spot__dot" aria-hidden="true"></span></button>`).join('')}
+              ${ROOM_SPOTS.map((s) => `<button class="decor-spot ${favRest === s.id ? 'is-fav' : ''}" type="button" data-spot="${s.id}" data-kind="${s.kind}" tabindex="-1" aria-label="${esc(s.label)} spot${favRest === s.id ? ', favourite resting spot' : ''}"><span class="decor-spot__dot" aria-hidden="true"></span>${favRest === s.id ? `<span class="decor-spot__heart" aria-hidden="true">${icon('heart')}</span>` : ''}</button>`).join('')}
             </div>
           </div>
         </div>
         <div class="decor-shelf">
           <div class="decor-shelf__head">
             <span class="decor-shelf__title">Furnishings</span>
-            <span class="tiny faint">for ${esc(pet.name)}'s room</span>
+            <span class="tiny faint">for ${esc(pet.name)}'s room${favRest ? ` \u00b7 favourite resting spot: ${esc(favRestLabel)}` : ''}</span>
           </div>
           <div class="decor-shelf__strip" id="decor-shelf" role="group" aria-label="Furnishings">
             ${shelf.map((f) => `<button class="decor-card" type="button" data-item="${f.id}" aria-pressed="false">
@@ -3961,7 +3974,7 @@ export function decorateScreen(ctx) {
           const label = occupant
             ? `${s.label}: ${(itemById(occupant) || {}).name || occupant}`
             : `${s.label} spot`;
-          b.setAttribute('aria-label', label);
+          b.setAttribute('aria-label', label + (favRest === s.id ? ', favourite resting spot' : ''));
         });
         root.querySelectorAll('.decor-card').forEach((c) => {
           const on = c.dataset.item === selected;

@@ -1826,6 +1826,48 @@ export const SPEECH = {
   arrived: [
     'Hello. I am {pet}. This is where I am going to live now. Do you have a rug?',
   ],
+
+  /* ---------- favourite things: hints first, then a settled favourite ---------- */
+  favHintFood: [
+    'I think I might really like {food}. Too soon to say. Ask me again.',
+    '{food} again? It is growing on me.',
+    'I have been thinking about {food}. I am not sure what that means yet.',
+  ],
+  favFood: [
+    'I have decided: {food} is my favourite.',
+    'If you are holding {food}, I am already sitting.',
+    'Everyone should know {food} is the best food there is.',
+  ],
+  favHintToy: [
+    '{toy} is fun. Maybe my favourite? Let me test it again.',
+    'I keep thinking about {toy}. I might be deciding something.',
+  ],
+  favToy: [
+    '{toy} is my favourite toy. Nothing else comes close.',
+    'Bring {toy}. Always {toy}.',
+    'I love {toy}. I have always loved {toy}.',
+  ],
+  favHintRest: [
+    'My favourite resting spot might be {rest}. I am still deciding.',
+    'I could rest {rest} all day. Maybe that means something.',
+  ],
+  favRest: [
+    'My favourite resting spot is {rest}. I have decided.',
+    'The best resting spot in the room? {rest}, every time.',
+    'My spot is {rest}. Do not move it.',
+  ],
+  favFoodUse: [
+    'My favourite! I would know that smell anywhere.',
+    'Oh. Oh yes. That is the one I love best.',
+  ],
+  favToyUse: [
+    'My favourite toy! Again, again.',
+    'This is the one I love best. You remembered.',
+  ],
+  favRestUse: [
+    'My favourite resting spot. Perfect.',
+    'This is the best spot in the whole room.',
+  ],
 };
 
 export function pick(list, rng) {

@@ -2212,6 +2212,106 @@ async function main() {
   }
   ok('room decorator: floor and table spots, saved with the pet, drawn in the room and photos, lived in');
 
+  /* 37. favourite things: a favourite food, toy and resting spot learned from
+     what the player actually uses, hinted first, then hearted and rewarded */
+  try {
+    const favRoster = engine.storeRoster('2026-05-05');
+    const favPet = engine.candidateToPet(favRoster[0], { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    const plainPet = engine.candidateToPet(favRoster[0], { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    const favMem = engine.memoryOf(favPet);
+    if (!favMem.toys || typeof favMem.toys !== 'object') fail('memory should carry a toy use map');
+    if (!favMem.rests || typeof favMem.rests !== 'object') fail('memory should carry a resting spot use map');
+    for (const kind of ['food', 'toy', 'rest']) {
+      if (engine.favouriteFor(favPet, kind) !== null) fail(`a new pet should have no known favourite ${kind} yet`);
+    }
+    const emptySum = engine.favouriteSummary(favPet);
+    if (emptySum.knownCount !== 0) fail('a new pet should have nothing known yet');
+    if (!emptySum.note) fail('the profile note should say it is still finding out');
+
+    /* a first taste is only a hint; enough use makes a favourite */
+    engine.careFeed(favPet, 'fruit');
+    if (engine.favouriteFor(favPet, 'food') !== null) fail('one meal should not settle a favourite food yet');
+    const foodHint = engine.favouriteHint(favPet, 'food');
+    if (!foodHint || foodHint.name !== 'fruit') fail('one fruit meal should be a hint towards fruit');
+    const hintLines = engine.favouriteLines(favPet);
+    if (!hintLines.some((l) => l.includes('fruit'))) fail('pet speech should hint at the food it is leaning towards');
+    if (/\{\w+\}/.test(hintLines.join(' '))) fail('a favourite hint left a placeholder unfilled');
+    engine.careFeed(favPet, 'fruit');
+    engine.careFeed(favPet, 'fruit');
+    if (engine.favouriteFor(favPet, 'food') !== 'fruit') fail('three fruit meals should make fruit the favourite food');
+    const favLines = engine.favouriteLines(favPet);
+    if (!favLines.some((l) => l.includes('fruit'))) fail('pet speech should name the known favourite food');
+    if (/\{\w+\}/.test(favLines.join(' '))) fail('a favourite speech line left a placeholder unfilled');
+    if (!engine.petSpeechLines(favPet).some((l) => l.includes('fruit'))) fail('the pet should be able to say its favourite food');
+    favPet.care.needs.happiness = 40;
+    plainPet.care.needs.happiness = 40;
+    const favFeed = engine.careFeed(favPet, 'fruit');
+    const plainFeed = engine.careFeed(plainPet, 'fruit');
+    if (!favFeed.favourite) fail('feeding the favourite food should report a favourite treat');
+    if (plainFeed.favourite) fail('a food the other pet has not settled on should not report a favourite treat');
+    if (!(favPet.care.needs.happiness > plainPet.care.needs.happiness)) fail('feeding the favourite food should lift happiness a little more');
+
+    /* the same for toys: played with, not chosen in a menu */
+    engine.carePlay(favPet, { game: 'fetch', score: 60, won: true, toyId: 'toy-ball' });
+    if (engine.favouriteFor(favPet, 'toy') !== null) fail('one play should not settle a favourite toy yet');
+    const toyHint = engine.favouriteHint(favPet, 'toy');
+    if (!toyHint || toyHint.id !== 'toy-ball') fail('one play with a toy should be a hint towards it');
+    engine.carePlay(favPet, { game: 'fetch', score: 60, won: true, toyId: 'toy-ball' });
+    if (engine.favouriteFor(favPet, 'toy') !== 'toy-ball') fail('two plays with a toy should make it the favourite toy');
+    if (engine.favouriteLabel('toy', 'toy-ball') !== 'Chirpy Ball') fail('a favourite toy should read by its name');
+    const toyPlay = engine.carePlay(favPet, { game: 'fetch', score: 60, won: true, toyId: 'toy-ball' });
+    if (!toyPlay.favourite) fail('playing with the favourite toy should report a favourite');
+    const otherToy = engine.carePlay(favPet, { game: 'fetch', score: 60, won: true, toyId: 'toy-rope' });
+    if (otherToy.favourite) fail('playing with another toy should not report a favourite');
+    if (!engine.favouriteLines(favPet).some((l) => l.includes('Chirpy Ball'))) fail('pet speech should name the known favourite toy');
+
+    /* resting spot: where the pet actually settles in the room */
+    const restPet = engine.candidateToPet(favRoster[1], { name: 'Settle', owner: { id: 'o1', name: 'Sam' } });
+    const naturalSpot = engine.restingSpotId(restPet);
+    if (!roster.ROOM_SPOTS.some((s) => s.id === naturalSpot && s.kind === 'floor')) fail('a pet should rest at a real floor spot');
+    engine.setDecor(restPet, [{ item: 'bed', spot: 'left' }]);
+    if (engine.restingSpotId(restPet) !== 'left') fail('a placed bed should set where the pet rests');
+    for (let i = 0; i < 2; i++) engine.careSleep(restPet);
+    if (engine.favouriteFor(restPet, 'rest') !== null) fail('two rests should not settle a favourite resting spot yet');
+    if (engine.favouriteHint(restPet, 'rest') === null) fail('resting in one spot should be a hint');
+    const thirdRest = engine.careSleep(restPet);
+    if (engine.favouriteFor(restPet, 'rest') !== 'left') fail('three rests in one spot should make it the favourite resting spot');
+    if (!thirdRest.favourite) fail('resting at the favourite spot should report a favourite');
+    if (engine.favouriteLabel('rest', 'left') !== 'in the left corner') fail('a favourite resting spot should read as a place');
+    if (!engine.favouriteLines(restPet).some((l) => l.includes('in the left corner'))) fail('pet speech should name the favourite resting spot');
+    const otherRest = engine.careLie(restPet);
+    if (!otherRest.favourite) fail('lying down at the favourite spot should report a favourite');
+
+    const favSum = engine.favouriteSummary(favPet);
+    if (favSum.knownCount !== 2) fail(`two settled favourites should be known, got ${favSum.knownCount}`);
+    if (!favSum.rows.some((r) => r.kind === 'food' && r.known && r.name === 'fruit')) fail('the profile note should show the favourite food');
+    if (!favSum.rows.some((r) => r.kind === 'toy' && r.known && r.name === 'Chirpy Ball')) fail('the profile note should show the favourite toy');
+    if (!favSum.note || !favSum.note.includes('fruit')) fail('the profile note should carry the known favourites');
+
+    const favBack = engine.importPet(engine.exportString(favPet));
+    if (!favBack.ok) fail('a pet with favourites should export and import cleanly');
+    else {
+      if (engine.favouriteFor(favBack.pet, 'food') !== 'fruit') fail('favourite food lost on export/import');
+      if (engine.favouriteFor(favBack.pet, 'toy') !== 'toy-ball') fail('favourite toy lost on export/import');
+      if ((engine.memoryOf(favBack.pet).toys['toy-ball'] || 0) < 3) fail('toy use counts lost on export/import');
+    }
+
+    const favScreens = read('screens.js');
+    const favApp = read('app.js');
+    const favCss = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
+    if (!favScreens.includes('favouriteFor(pet, \'food\')')) fail('the feed sheet should show the favourite food');
+    if (!favScreens.includes('favouriteFor(pet, \'toy\')')) fail('the play sheet should show the favourite toy');
+    if (!favScreens.includes('favouriteFor(pet, \'rest\')')) fail('the room should show the favourite resting spot');
+    if (!favScreens.includes('favouriteSummary(pet)')) fail('the profile should note the pet\'s favourite things');
+    if (!favScreens.includes('SPEECH.favFoodUse') || !favScreens.includes('SPEECH.favRestUse')) fail('care actions should give a warm line for favourites');
+    if (!favApp.includes('SPEECH.favToyUse')) fail('playing with a favourite toy should give a warm line');
+    if (!favScreens.includes('fav-heart')) fail('favourites should appear with a little heart');
+    if (!favCss.includes('.fav-heart')) fail('the little heart needs a style');
+  } catch (e) {
+    fail('favourite things checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('favourite things: learned from use, hinted first, hearted and warmly rewarded once known');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

@@ -2355,3 +2355,26 @@ body {
 .decor-card__n { display: block; font-size: 12px; font-weight: 700; line-height: 1.2; }
 .decor-card__tag { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--sage-deep); }
 .decor-shelf__note { padding: 0 14px; line-height: 1.45; min-height: 2.2em; }
+
+/* ---------- favourite things ---------- */
+.fav-mark { display: inline-flex; align-items: center; vertical-align: -2px; }
+.fav-heart { width: 13px; height: 13px; color: var(--clay); fill: rgba(201, 107, 74, 0.28); flex: none; }
+.game-favline { font-family: var(--font-display); font-size: 15px; color: var(--sage-deep); margin: 4px 0 12px; }
+.decor-spot.is-fav { opacity: 1; }
+.decor-spot.is-fav .decor-spot__dot {
+  border: 2px solid var(--clay);
+  background: rgba(217, 138, 146, 0.5);
+  box-shadow: 0 0 0 3px rgba(201, 107, 74, 0.18);
+}
+.decor-spot__heart {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--clay);
+  filter: drop-shadow(0 1px 1px rgba(255, 250, 241, 0.9));
+}
+.decor-spot__heart svg { width: 14px; height: 14px; }

@@ -576,13 +576,15 @@ function showGameResult(result, gameId, toyId, pet) {
   S.savePet(pet, app.account);
   if (won) { sfx('levelup'); haptic('success'); confetti(16); } else { sfx('care'); haptic('soft'); }
   const resultLine = won ? `${pet.name} is delighted. Happiness and bond both up.` : `${pet.name} had a nice time anyway. Happiness is up a little.`;
-  announce(`${won ? 'That went well' : 'Good enough'}. ${resultLine}`);
+  const favouriteLine = res.favourite ? pick(SPEECH.favToyUse) : '';
+  announce(`${won ? 'That went well' : 'Good enough'}. ${resultLine}${favouriteLine ? ' ' + favouriteLine : ''}`);
 
   const overlay = el(`<div class="game-overlay" role="group" aria-label="Game result">
     <div class="game-overlay__inner">
       <div style="font-size:40px;line-height:1" aria-hidden="true">${won ? '\ud83c\udf89' : '\ud83d\udc3e'}</div>
       <h3 style="margin-top:8px">${won ? 'That went well' : 'Good enough'}</h3>
       <p>${esc(resultLine)}</p>
+      ${favouriteLine ? `<p class="game-favline"><span class="fav-mark" role="img" aria-label="favourite">${icon('heart', 'fav-heart')}</span> ${esc(favouriteLine)}</p>` : ''}
       <div class="row" style="gap:8px;justify-content:center;margin-bottom:14px">
         <span class="chip chip--sage">+${Math.round(res.gain)} happy</span>
         <span class="chip chip--sky">+${won ? 3 : 2} bond</span>

@@ -455,9 +455,11 @@ export function careWindDown(pet) {
   n.happiness = clamp(n.happiness + 4);
   n.energy = clamp(n.energy + 2);
   addBond(pet, 1.8);
+  const favourite = noteRest(pet);
+  if (favourite) n.happiness = clamp(n.happiness + 3);
   pet.counters.windDowns = (pet.counters.windDowns || 0) + 1;
   pushJournal(pet, 'care', `Evening wind-down: lamps low, curtains drawn, ${pet.name} settled in their spot.`);
-  return { text: `${pet.name} is settling down for the night.` };
+  return { text: `${pet.name} is settling down for the night.`, favourite };
 }
 
 function noteDisturbance(pet) {
@@ -583,8 +585,10 @@ export function careFeed(pet, foodId = 'kibble') {
     mem.counts.feeds++;
     if (!mem.firsts.firstFeed) mem.firsts.firstFeed = petNow(pet);
   }
+  const favourite = favouriteFor(pet, 'food') === foodId;
+  if (favourite) n.happiness = clamp(n.happiness + 3);
   markAction(pet, 'feed');
-  return { text: `Fed ${pet.name} ${f.label}.`, gain: f };
+  return { text: `Fed ${pet.name} ${f.label}.`, gain: f, favourite };
 }
 
 export function careWater(pet) {
@@ -624,9 +628,11 @@ export function careSleep(pet) {
   n.energy = clamp(n.energy + 46);
   n.happiness = clamp(n.happiness + 3);
   addBond(pet, 1.2);
+  const favourite = noteRest(pet);
+  if (favourite) n.happiness = clamp(n.happiness + 3);
   pushJournal(pet, 'care', `${pet.name} went down for a nap.`);
   markAction(pet, 'sleep');
-  return { text: `${pet.name} settled down for a nap.` };
+  return { text: `${pet.name} settled down for a nap.`, favourite };
 }
 
 export function carePet(pet) {
@@ -720,10 +726,12 @@ export function careLie(pet) {
   n.happiness = clamp(n.happiness + 5);
   n.energy = clamp(n.energy + 3);
   addBond(pet, 2.2);
+  const favourite = noteRest(pet);
+  if (favourite) n.happiness = clamp(n.happiness + 3);
   pet.counters.lies = (pet.counters.lies || 0) + 1;
   markAction(pet, 'lie');
   pushJournal(pet, 'care', `Lay down beside ${pet.name}. The room went quiet.`);
-  return { text: `Lying down beside ${pet.name}.`, until: pet.care.cozyUntil };
+  return { text: `Lying down beside ${pet.name}.`, until: pet.care.cozyUntil, favourite };
 }
 
 export function careGetUp(pet) {
@@ -760,15 +768,18 @@ export function carePlay(pet, { game, score = 0, won = false, toyId = null }) {
   {
     const mem = memoryOf(pet);
     bump(mem.games, game);
+    if (toy) bump(mem.toys, toyId);
     mem.counts.plays++;
     if (!mem.firsts.firstPlay) mem.firsts.firstPlay = petNow(pet);
   }
+  const favourite = !!(toy && favouriteFor(pet, 'toy') === toyId);
+  if (favourite) n.happiness = clamp(n.happiness + 3);
   if (game === 'fetch' && won) pet.counters.fetchWins++;
   if (game === 'hide' && won) pet.counters.findWins++;
   if (game === 'weave' && won) pet.counters.weaveWins++;
   markAction(pet, `play-${game}`);
   pushJournal(pet, 'play', `${game === 'fetch' ? 'Played fetch' : game === 'hide' ? 'Played find-it' : 'Ran a weave course'} with ${pet.name}${won ? ' \u2014 won' : ''}.`);
-  return { text: game === 'fetch' ? 'Fetch played.' : 'Played.', gain };
+  return { text: game === 'fetch' ? 'Fetch played.' : 'Played.', gain, favourite };
 }
 
 /* ------------------------------------------------------------ training */
@@ -1772,6 +1783,8 @@ export function memoryOf(pet) {
   m.foods = m.foods || {};
   m.games = m.games || {};
   m.tricks = m.tricks || {};
+  m.toys = m.toys || {};
+  m.rests = m.rests || {};
   m.firsts = m.firsts || { met: (pet.times && pet.times.createdAt) || Date.now() };
   if (!m.firsts.met) m.firsts.met = (pet.times && pet.times.createdAt) || Date.now();
   m.recent = Array.isArray(m.recent) ? m.recent : [];
@@ -1829,6 +1842,131 @@ export function favouriteOf(pet, kind) {
     scene: m.places.scenes, route: m.places.routes, spot: m.places.spots, contest: m.places.contests,
   }[kind];
   return topKey(map, kind === 'food' || kind === 'game' || kind === 'trick' ? 2 : 1);
+}
+
+/* ------------------------------------------------------------ favourite things */
+/* Each pet learns three particular favourites from what the player actually
+   uses: a food it is fed, a toy it plays with and a resting spot it settles
+   in. Nothing is set in a menu: use is counted quietly, the pet hints at it
+   first, and once it has settled on one it is known for good. */
+export const FAVOURITE_KINDS = ['food', 'toy', 'rest'];
+export const FAVOURITE_THRESHOLD = { food: 3, toy: 2, rest: 3 };
+
+const REST_PHRASES = {
+  left: 'in the left corner',
+  window: 'under the window',
+  rug: 'on the rug',
+  right: 'in the right corner',
+  table: 'on the side table',
+  sill: 'on the windowsill',
+};
+
+export function favouriteMap(pet, kind) {
+  const m = memoryOf(pet);
+  if (kind === 'food') return m.foods;
+  if (kind === 'toy') return m.toys;
+  if (kind === 'rest') return m.rests;
+  return null;
+}
+
+/* the pet's known favourite of a kind, or null while it is still learning */
+export function favouriteFor(pet, kind) {
+  const map = favouriteMap(pet, kind);
+  if (!map) return null;
+  return topKey(map, FAVOURITE_THRESHOLD[kind] || 2);
+}
+
+/* the readable name of a favourite thing */
+export function favouriteLabel(kind, id) {
+  if (!id) return '';
+  if (kind === 'food') return labelFor('food', id) || id;
+  if (kind === 'toy') return (TOYS[id] && TOYS[id].name) || id;
+  if (kind === 'rest') return REST_PHRASES[id] || id;
+  return id;
+}
+
+/* the option the pet is leaning towards before it has settled on a favourite */
+export function favouriteHint(pet, kind) {
+  const map = favouriteMap(pet, kind);
+  if (!map) return null;
+  if (favouriteFor(pet, kind)) return null;
+  const top = topKey(map, 1);
+  if (!top) return null;
+  return { id: top, name: favouriteLabel(kind, top), count: map[top] || 0 };
+}
+
+/* where the pet rests in the home room: its bed if one is laid out, else the
+   floor spot nearest the resting place it chose for itself */
+export function restingSpotId(pet) {
+  const bed = decorList(pet).find((p) => p.item === 'bed');
+  if (bed) return bed.spot;
+  const h = hashString(`${pet.id}:rest`);
+  const x = -0.55 + ((h % 1000) / 1000) * 0.95;
+  const sx = 200 + x * 96;
+  const floors = ROOM_SPOTS.filter((s) => s.kind === 'floor');
+  let best = floors.length ? floors[0].id : 'rug';
+  let bestD = Infinity;
+  for (const s of floors) {
+    const d = Math.abs(s.x - sx);
+    if (d < bestD) { bestD = d; best = s.id; }
+  }
+  return best;
+}
+
+/* remember a rest at the pet's resting spot and report whether it was the
+   favourite one */
+export function noteRest(pet) {
+  const spotId = restingSpotId(pet);
+  bump(memoryOf(pet).rests, spotId);
+  return favouriteFor(pet, 'rest') === spotId;
+}
+
+/* a small readable account of the pet's own favourites, for the profile */
+export function favouriteSummary(pet) {
+  const rows = FAVOURITE_KINDS.map((kind) => {
+    const knownId = favouriteFor(pet, kind);
+    const hint = favouriteHint(pet, kind);
+    const title = kind === 'food' ? 'Favourite food' : kind === 'toy' ? 'Favourite toy' : 'Favourite resting spot';
+    return {
+      kind,
+      title,
+      known: !!knownId,
+      name: knownId ? favouriteLabel(kind, knownId) : null,
+      hint: hint ? hint.name : null,
+    };
+  });
+  const known = rows.filter((r) => r.known);
+  return {
+    rows,
+    known,
+    knownCount: known.length,
+    note: known.length
+      ? known.map((r) => `${r.title}: ${r.name}`).join(' \u00b7 ')
+      : 'Still finding out what they love.',
+  };
+}
+
+/* lines the pet says about its own favourites: a hint first, then the truth */
+export function favouriteLines(pet) {
+  const out = [];
+  for (const kind of FAVOURITE_KINDS) {
+    const id = favouriteFor(pet, kind);
+    if (id) {
+      const bucket = kind === 'food' ? 'favFood' : kind === 'toy' ? 'favToy' : 'favRest';
+      out.push(fillFavouriteLine(pick(SPEECH[bucket]), kind, favouriteLabel(kind, id)));
+      continue;
+    }
+    const hint = favouriteHint(pet, kind);
+    if (hint && hint.name) {
+      const bucket = kind === 'food' ? 'favHintFood' : kind === 'toy' ? 'favHintToy' : 'favHintRest';
+      out.push(fillFavouriteLine(pick(SPEECH[bucket]), kind, hint.name));
+    }
+  }
+  return out.filter(Boolean);
+}
+
+function fillFavouriteLine(line, kind, name) {
+  return String(line).replace(new RegExp(`\\{${kind}\\}`, 'g'), name);
 }
 
 /* the names the pet uses for things */
@@ -1909,7 +2047,7 @@ export function greetingLine(pet, opts = {}) {
   const rnd = opts.random || Math.random;
   const tier = memoryTier(pet);
   if (tier === 'stranger') return pick(SPEECH.greetStranger, rnd);
-  const mem = memoryLines(pet);
+  const mem = [...memoryLines(pet), ...favouriteLines(pet)];
   const roll = rnd();
   if (mem.length && roll < (tier === 'devoted' ? 0.55 : 0.4)) {
     return mem[Math.min(mem.length - 1, Math.floor(rnd() * mem.length))];
@@ -1921,7 +2059,7 @@ export function greetingLine(pet, opts = {}) {
 
 /* everything the pet might say while you sit with it */
 export function petSpeechLines(pet) {
-  const lines = [greetingLine(pet), moodLine(pet), ...memoryLines(pet)];
+  const lines = [greetingLine(pet), moodLine(pet), ...memoryLines(pet), ...favouriteLines(pet)];
   return [...new Set(lines.filter(Boolean))];
 }
 
