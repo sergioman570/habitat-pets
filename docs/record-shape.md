@@ -278,6 +278,7 @@ Unknown counters are preserved. The standard counters are:
 | `lies` | Times lying down together. |
 | `windDowns` | Evening wind-downs completed. |
 | `nameLearned` | Set to 1 when the pet knows its name. |
+| `playdates` | Neighbour playdates taken part in. |
 
 ### `seasons`
 

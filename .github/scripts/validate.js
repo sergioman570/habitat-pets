@@ -2017,6 +2017,82 @@ async function main() {
   }
   ok('daily routine: chosen moments, ticked off with a lift, folded away, never a guilt trip');
 
+  /* 35. playdates: a short outing with a neighbour from the herbarium, shaped by
+     the one choice, lifting the pet, and written into history and the book */
+  try {
+    const roster35 = engine.storeRoster('2026-04-04');
+    const pdCand = roster35[0];
+    const pdOther = roster35.find((c) => c.breedId !== pdCand.breedId) || roster35[1] || roster35[0];
+    const pdPet = engine.candidateToPet(pdCand, { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    const pdFriend = {
+      breedId: pdOther.breedId,
+      name: 'Nell',
+      personality: pdOther.personality,
+      traits: pdOther.traits.slice(0, 2),
+      coat: pdOther.coat,
+      stage: 'adult',
+    };
+    if (!Array.isArray(roster.PLAYDATE_ACTS) || roster.PLAYDATE_ACTS.length < 3) fail('playdate activities missing');
+    for (const act of roster.PLAYDATE_ACTS) {
+      if (!act.label || !act.blurb) fail(`playdate act ${act.id}: missing label or blurb`);
+      if (!Array.isArray(act.yours) || !act.yours.length || !Array.isArray(act.reply) || !act.reply.length) fail(`playdate act ${act.id}: missing exchange lines`);
+      if (!act.how || !act.where || !act.journal || !act.note) fail(`playdate act ${act.id}: missing a record line`);
+    }
+    const pdBeforeHappy = pdPet.care.needs.happiness;
+    const pdBeforeBond = pdPet.care.needs.bond;
+    const pdBeforeJournal = (pdPet.journal || []).length;
+    const pdRes = engine.carePlaydate(pdPet, pdFriend, 'leaf');
+    if (!pdRes || !pdRes.act || pdRes.act.id !== 'leaf') fail('a playdate should run the chosen act');
+    else {
+      if (!(pdPet.care.needs.happiness > pdBeforeHappy)) fail('a playdate should lift happiness a little');
+      if (!(pdPet.care.needs.bond > pdBeforeBond)) fail('a playdate should lift bond a little');
+      if ((pdPet.journal || []).length !== pdBeforeJournal + 1) fail('a playdate should be written into the pet history');
+      if (!String(pdPet.journal[0].text).includes('Nell')) fail('the playdate history line should name the neighbour');
+      if (!pdRes.yourLine || !pdRes.reply || !pdRes.close) fail('a playdate should have an exchange and a closing line');
+      if (!pdRes.encounter || pdRes.encounter.how !== 'playdate' || !pdRes.encounter.howLabel || !pdRes.encounter.where) fail('a playdate should press an encounter with how and where');
+      if (pdRes.encounter.breedId !== pdFriend.breedId) fail('the playdate encounter should sit under the neighbour breed page');
+      if (!pdRes.encounter.note || !pdRes.encounter.note.text || pdRes.encounter.note.by !== 'Pip') fail('the herbarium note should be the pet note about the visit');
+      if (pdRes.encounter.note.text.includes('{')) fail('the playdate note left a placeholder unfilled');
+    }
+    for (const act of roster.PLAYDATE_ACTS) {
+      const r = engine.carePlaydate(pdPet, pdFriend, act.id);
+      if (!r || r.act.id !== act.id) fail(`playdate act ${act.id} should run`);
+      if (r && r.encounter && r.encounter.note.text.includes('{')) fail(`playdate act ${act.id} left a placeholder unfilled`);
+    }
+
+    const shim35 = path.join(shimDir, 'scenes_pd_shim.mjs');
+    fs.writeFileSync(shim35, `export * from '${SRC}/scenes.js';\n`);
+    const scenes35 = await import('file://' + shim35);
+    if (typeof scenes35.playdateSceneSVG !== 'function') fail('playdateSceneSVG missing');
+    else {
+      const pdBase = scenes35.playdateSceneSVG(null, 'spring');
+      const pdLeaf = scenes35.playdateSceneSVG('leaf', 'spring');
+      const pdSnack = scenes35.playdateSceneSVG('snack', 'spring');
+      const pdSit = scenes35.playdateSceneSVG('sit', 'spring');
+      if (new Set([pdBase, pdLeaf, pdSnack, pdSit]).size < 4) fail('each playdate choice should shape a different garden scene');
+      for (const s of [pdBase, pdLeaf, pdSnack, pdSit]) {
+        if (!s.includes('<svg')) fail('a playdate scene was not svg');
+        if (s.includes('NaN') || s.includes('undefined')) fail('a playdate scene produced NaN or undefined');
+      }
+    }
+
+    const pdScreens = read('screens.js');
+    const pdApp = read('app.js');
+    const pdCss = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
+    if (!pdApp.includes("id: 'playdates'")) fail('Playdates should be offered in More');
+    if (!pdApp.includes("case 'playdates': return playdatesScreen(ctx)")) fail('the playdates screen should have a route');
+    if (!pdScreens.includes('export function playdatesScreen')) fail('the playdates screen is missing');
+    if (!pdScreens.includes('playdateSceneSVG(')) fail('the playdates screen should shape the garden with the choice');
+    if (!pdScreens.includes('carePlaydate(pet')) fail('choosing an activity should use the engine playdate');
+    if (!pdScreens.includes('recordEncounter(friend.breedId')) fail('a playdate should be pressed into the breed herbarium page');
+    if (!pdScreens.includes('data-pd-act=')) fail('the playdates screen needs its three activity choices');
+    if (!pdScreens.includes('id="pd-done"')) fail('the playdates screen needs a Done button back to Home');
+    if (!pdCss.includes('.pd-bubble') || !pdCss.includes('.pd-act') || !pdCss.includes('.pd-card')) fail('playdate bubbles, cards and activities need styles');
+  } catch (e) {
+    fail('playdate checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('playdates: a neighbour outing shaped by the choice, lifted, and written into history and the herbarium');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

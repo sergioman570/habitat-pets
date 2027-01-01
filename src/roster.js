@@ -1371,6 +1371,85 @@ export const ROUTINE_MOMENTS = [
   },
 ];
 
+/* ---------- playdates: a short outing with a neighbour met in the herbarium ---------- */
+/* Each act is one thing two pets can do together. The lines are said in the
+   bubbles on the playdate screen; {friend} and {pet} are filled in by name. */
+export const PLAYDATE_ACTS = [
+  {
+    id: 'leaf', label: 'Chase a leaf', icon: 'leaf', accent: 'sage',
+    blurb: 'A gust brings one down. The two of you go after it.',
+    yours: [
+      'I saw it first. It went that way, past the flowerpot.',
+      'Wait for me. I am going to jump the whole way there.',
+      'It is faster than it looks. Do not let it reach the fence.',
+    ],
+    reply: [
+      'You nearly had it. I was right behind you the whole time.',
+      'Again. Send another one down. I have a technique now.',
+      'It got away. We will get the next one together.',
+    ],
+    close: 'The leaf gets away over the fence. Nobody minds. Both of them are out of breath and very pleased.',
+    journal: 'Chased a leaf around the garden with {friend}. The leaf won, and neither of them minded.',
+    note: 'We chased a leaf until it escaped over the fence. I would do it again tomorrow.',
+    how: 'Playdate \u2014 chased a leaf together',
+    where: 'Next door, in the garden with the long lawn',
+    happiness: 7, bond: 3,
+  },
+  {
+    id: 'snack', label: 'Share a snack', icon: 'apple', accent: 'sky',
+    blurb: 'One biscuit each, and a bowl put down in the middle.',
+    yours: [
+      'Half for you and half for me. That is the rule, I think.',
+      'I have been thinking about these since the gate opened.',
+      'I will sit very still and wait for my turn. Probably.',
+    ],
+    reply: [
+      'The bowl is in the middle so it is fair. That is how it works.',
+      'You can have the bigger piece. I have decided to be generous.',
+      'Chew slowly. My person says it is better that way.',
+    ],
+    close: 'The bowl ends up completely empty and both of them are sitting very close to it.',
+    journal: 'Shared a snack in the garden with {friend}. The bowl ended up empty in under a minute.',
+    note: 'We shared a snack. I let them have the bigger half. This time.',
+    how: 'Playdate \u2014 shared a snack',
+    where: 'Next door, on the step by the kitchen door',
+    happiness: 6, bond: 2,
+  },
+  {
+    id: 'sit', label: 'Sit together', icon: 'sun', accent: 'sage',
+    blurb: 'Nowhere to be. The two of you watch the garden turn gold.',
+    yours: [
+      'This spot has the last of the sun on it. I checked.',
+      'We do not have to do anything. That is the best part.',
+      'I will sit here and you sit there and the day can go as slowly as it likes.',
+    ],
+    reply: [
+      'This is the good hour. I am glad you stayed for it.',
+      'No games, no running. Just the garden and us being in it.',
+      'We should do this more often. Sit. Say nothing. Watch the light.',
+    ],
+    close: 'The evening settles over the lawn. Neither of them is in any hurry to move.',
+    journal: 'Sat in the garden with {friend} as the light turned gold. They did not do anything and it was good.',
+    note: 'We sat together until the garden went gold. I hope they come back tomorrow.',
+    how: 'Playdate \u2014 sat together in the garden',
+    where: 'Next door, on the bench facing the last of the sun',
+    happiness: 5, bond: 3,
+  },
+];
+
+export const PLAYDATE_LINES = {
+  greet: [
+    'You came! I kept the good bit of the garden for you.',
+    'Over here. The sun sits on this patch all afternoon.',
+    'Hello! I heard the gate and I came straight over.',
+  ],
+  yourGreet: [
+    'We came as soon as we could. Look at this garden.',
+    'I have been looking forward to this all morning.',
+    'Hello! I brought my person. They are very good at waiting.',
+  ],
+};
+
 /* ---------- mini games ---------- */
 export const GAMES = {
   fetch: { id: 'fetch', name: 'Fetch', blurb: 'Toss, chase, bring it back. Aim where the wind is not.' },

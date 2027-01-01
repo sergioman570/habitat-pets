@@ -3,7 +3,7 @@
 
 import { icon } from './icons.js';
 import { petSVG, petHeadSVG, breedPortrait, mix } from './art.js';
-import { sceneSVG, clockPhase, spotArt } from './scenes.js';
+import { sceneSVG, playdateSceneSVG, clockPhase, spotArt } from './scenes.js';
 import { photoCardSVG, PHOTO_CARD } from './photo.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, meterHTML, chip,
@@ -15,7 +15,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, ROUTINE_MOMENTS, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, PLAYDATE_LINES, pick,
 } from './roster.js';
 import * as E from './engine.js';
 import * as B from './behaviour.js';
@@ -2762,7 +2762,7 @@ function encounterCard(breed, enc) {
         <div class="encounter__who">${enc.name ? esc(enc.name) : `${esc(breed.name)}${p ? `, ${esc(p.label.toLowerCase())}` : ''}`}</div>
         <div class="tiny faint">${esc(fmtDate(enc.at))}${enc.petId ? ' \u00b7 living with you' : ''}</div>
       </div>
-      ${chip(enc.adopted ? 'came home' : 'met', enc.adopted ? 'sage' : 'sky')}
+      ${enc.how === 'playdate' ? chip('playdate', 'sage') : chip(enc.adopted ? 'came home' : 'met', enc.adopted ? 'sage' : 'sky')}
     </div>
     <div class="encounter__row"><span class="tiny faint">Where</span><span class="tiny">${esc(enc.where || 'Somewhere along the way')}</span></div>
     <div class="encounter__row"><span class="tiny faint">How</span><span class="tiny">${esc(enc.howLabel || 'Met')}</span></div>
@@ -2813,6 +2813,171 @@ function openHerbariumPage(breed, entry) {
       ${entries || `<div class="tiny faint" style="line-height:1.6">This page was started before the herbarium kept every meeting. You have met this breed ${entry.met} time${entry.met === 1 ? '' : 's'}.</div>`}
     `,
   });
+}
+
+/* ---------------------------------------------------------------- PLAYDATES */
+
+/* A playdate is a short outing with someone pressed into the herbarium. The
+   visit is one choice; the garden takes the shape of it, the day goes into
+   the pet's history, and a line is pressed into the breed's page. */
+const pdVisit = { petId: null, breedId: null };
+
+function playdateNeighbours(pet, account, pets) {
+  const book = E.bookState(pets || [], S.metMap(account), S.encountersMap(account));
+  const list = [];
+  for (const b of book) {
+    if (!b.seen) continue;
+    const encs = b.encounters || [];
+    const notOwn = encs.filter((e) => !(e.petId && e.petId === pet.id));
+    const enc = notOwn.length ? notOwn[notOwn.length - 1] : null;
+    if (encs.length) {
+      if (!enc) continue;
+    } else if (!(b.met > 0)) {
+      continue;
+    }
+    list.push({
+      breedId: b.breed.id,
+      breed: b.breed,
+      breedName: b.breed.name,
+      name: enc && enc.name ? enc.name : null,
+      personality: enc ? enc.personality : null,
+      traits: enc && Array.isArray(enc.traits) ? enc.traits : [],
+      quirk: enc ? enc.quirk : null,
+      coat: enc && enc.coat ? enc.coat : null,
+      stage: enc && enc.stage && enc.stage !== 'newborn' ? enc.stage : 'adult',
+      lastAt: enc ? (enc.at || 0) : (b.lastAt || 0),
+    });
+  }
+  list.sort((a, c) => (c.lastAt || 0) - (a.lastAt || 0) || a.breedName.localeCompare(c.breedName));
+  return list;
+}
+
+function playdateBubble(who, name, text) {
+  return `<div class="pd-bubble pd-bubble--${who}">
+    <div class="pd-bubble__n">${esc(name)}</div>
+    <div class="pd-bubble__t">${esc(text)}</div>
+  </div>`;
+}
+
+export function playdatesScreen(ctx) {
+  const { pet, account, pets } = ctx;
+  if (!pet) return needPet(ctx, 'to go on a playdate');
+  const neighbours = playdateNeighbours(pet, account, pets);
+  if (!neighbours.length) {
+    return {
+      title: 'Playdates',
+      sub: 'A short outing with a neighbour',
+      html: `<div class="empty">
+        <div class="empty__ic">${icon('paw')}</div>
+        <h3>Nobody next door yet</h3>
+        <p>Playdates are with pets you have met and pressed into your herbarium. Meet a few at the pet store and they will start turning up at the gate.</p>
+        <button class="btn btn--primary" id="pd-meet" type="button">${icon('paw')} Meet a neighbour</button>
+      </div>`,
+      mount: (root) => root.querySelector('#pd-meet')?.addEventListener('click', () => ctx.go('adopt')),
+    };
+  }
+
+  if (pdVisit.petId !== pet.id) { pdVisit.petId = pet.id; pdVisit.breedId = null; }
+  const friend = neighbours.find((n) => n.breedId === pdVisit.breedId) || neighbours[0];
+  pdVisit.breedId = friend.breedId;
+  const specimen = friend.coat ? { ...friend.breed, coat: { ...friend.breed.coat, ...friend.coat } } : friend.breed;
+  const season = E.seasonState(pet).id;
+  const friendLabel = friend.name || friend.breedName;
+  const greet = pick(PLAYDATE_LINES.greet);
+  const yourGreet = pick(PLAYDATE_LINES.yourGreet);
+
+  return {
+    title: 'Playdates',
+    sub: 'A short outing with a neighbour',
+    html: `
+      <div class="stage pd-stage" id="pd-stage" style="aspect-ratio:400/300">
+        <div class="pd-backdrop" id="pd-backdrop">${playdateSceneSVG(null, season)}</div>
+        <div class="pd-cast">
+          <div class="pd-card pd-card--you">
+            <div class="pd-card__av">${petAvatar(pet, { mood: 'happy' })}</div>
+            <div class="pd-card__n">${esc(pet.name)}</div>
+            <div class="pd-card__s">your pet</div>
+          </div>
+          <div class="pd-card pd-card--friend">
+            <div class="pd-card__av">${petHeadSVG(specimen, { stageId: friend.stage || 'adult', mood: 'happy' })}</div>
+            <div class="pd-card__n">${esc(friendLabel)}</div>
+            <div class="pd-card__s">${esc(friend.name ? `${friend.breedName} next door` : 'a neighbour from next door')}</div>
+          </div>
+        </div>
+      </div>
+
+      ${neighbours.length > 1 ? `<div class="pd-pick" id="pd-pick" role="group" aria-label="Who to visit">
+        <span class="pd-pick__label">Visiting</span>
+        ${neighbours.map((n) => `<button class="pd-chip ${n.breedId === friend.breedId ? 'is-on' : ''}" type="button" data-pd-friend="${esc(n.breedId)}" aria-pressed="${n.breedId === friend.breedId}">${esc(n.name || n.breedName)}</button>`).join('')}
+      </div>` : ''}
+
+      <div class="pd-chat" id="pd-chat" aria-live="polite">
+        ${playdateBubble('friend', friendLabel, greet)}
+        ${playdateBubble('you', pet.name, yourGreet)}
+      </div>
+
+      <div class="section-title" id="pd-what">What shall we do? <small>choose one</small></div>
+      <div class="pd-acts" id="pd-acts">
+        ${PLAYDATE_ACTS.map((a) => `<button class="pd-act pd-act--${a.accent}" type="button" data-pd-act="${a.id}">
+          <div class="pd-act__ic">${icon(a.icon)}</div>
+          <div class="grow">
+            <div class="pd-act__t">${esc(a.label)}</div>
+            <div class="pd-act__s">${esc(a.blurb)}</div>
+          </div>
+          ${icon('chev', 'listrow__chev')}
+        </button>`).join('')}
+      </div>
+
+      <div class="tiny faint" style="margin:12px 2px 0;line-height:1.55">A playdate is always optional and never costs anything. Whichever you pick shapes the afternoon and goes into ${esc(pet.name)}'s history.</div>
+
+      <button class="btn btn--ghost btn--block" id="pd-done" type="button" style="margin-top:12px">Done</button>
+    `,
+    mount: (root) => {
+      root.querySelector('#pd-done')?.addEventListener('click', () => ctx.go('home'));
+      root.querySelectorAll('[data-pd-friend]').forEach((b) => b.addEventListener('click', () => {
+        pdVisit.breedId = b.dataset.pdFriend;
+        ctx.rerender();
+        document.querySelector(`[data-pd-friend="${b.dataset.pdFriend}"]`)?.focus();
+      }));
+      const actsWrap = root.querySelector('#pd-acts');
+      root.querySelectorAll('[data-pd-act]').forEach((b) => b.addEventListener('click', () => {
+        const res = E.carePlaydate(pet, friend, b.dataset.pdAct);
+        if (!res) return;
+        S.recordEncounter(friend.breedId, res.encounter, ctx.account);
+        S.savePet(pet, ctx.account);
+        const backdrop = root.querySelector('#pd-backdrop');
+        if (backdrop) backdrop.innerHTML = playdateSceneSVG(res.act.id, season);
+        const chat = root.querySelector('#pd-chat');
+        if (chat) {
+          chat.insertAdjacentHTML('beforeend', playdateBubble('you', pet.name, res.yourLine));
+          chat.insertAdjacentHTML('beforeend', playdateBubble('friend', friendLabel, res.reply));
+          chat.insertAdjacentHTML('beforeend', `<div class="pd-bubble pd-bubble--narrator">${esc(res.close)}</div>`);
+        }
+        const what = root.querySelector('#pd-what');
+        if (what) what.hidden = true;
+        const picker = root.querySelector('#pd-pick');
+        if (picker) picker.hidden = true;
+        if (actsWrap) {
+          actsWrap.innerHTML = `<div class="pd-result">
+            <div class="row wrap" style="gap:6px;margin-bottom:8px">
+              <span class="chip chip--sage">${icon('heart')} +${res.gain.happiness} happiness</span>
+              <span class="chip chip--sky">+${res.gain.bond} bond</span>
+            </div>
+            <div class="tiny faint">Written into ${esc(pet.name)}'s history, and pressed into the ${esc(friend.breedName)} page of the herbarium.</div>
+          </div>`;
+        }
+        const doneBtn = root.querySelector('#pd-done');
+        if (doneBtn) {
+          doneBtn.classList.remove('btn--ghost');
+          doneBtn.classList.add('btn--primary');
+          try { doneBtn.focus({ preventScroll: true }); } catch (e) {}
+        }
+        announce(`Playdate: ${res.act.label.toLowerCase()}. ${res.close}`);
+        sfx('play');
+        haptic('success');
+      }));
+    },
+  };
 }
 
 /* ---------------------------------------------------------------- ACCOUNT */

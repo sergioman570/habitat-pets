@@ -18,7 +18,7 @@ import {
   homeScreen, storeScreen, contestsScreen, adventuresScreen, bookScreen,
   accountScreen, settingsScreen, signInScreen, petProfileScreen, crossingScreen,
   unlocksScreen, journalScreen, openExportSheet, openImportSheet, petAvatar, openTrainSheet, playCareBeat,
-  openWelcomeBack,
+  openWelcomeBack, playdatesScreen,
 } from './screens.js';
 
 /* ---------------------------------------------------------------- state */
@@ -32,6 +32,7 @@ const TABS = [
 ];
 
 const MORE_LINKS = [
+  { id: 'playdates', label: 'Playdates', icon: 'paw', sub: 'A short outing with a neighbour from the herbarium' },
   { id: 'unlocks', label: 'Unlocked by play', icon: 'gift', sub: 'Toys, scenes, accessories earned' },
   { id: 'link', label: 'The Habitat link', icon: 'swap', sub: 'Crossing seam, preview and record shape' },
   { id: 'journal', label: 'Their history', icon: 'clock', sub: 'Everything that has happened' },
@@ -334,6 +335,7 @@ function buildScreen() {
     case 'profile': return petProfileScreen(ctx);
     case 'unlocks': return unlocksScreen(ctx);
     case 'journal': return journalScreen(ctx);
+    case 'playdates': return playdatesScreen(ctx);
     case 'signin': return signInScreen(ctx);
     case 'more': return moreScreen(ctx);
     default: return homeScreen(ctx);

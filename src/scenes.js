@@ -931,6 +931,75 @@ export function sceneSVG(sceneId, phase, season) {
   return `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 }
 
+/* ---------------------------------------------------------------- playdate garden */
+/* The garden two pets share for an afternoon. What they choose to do shapes
+   it: leaves come down for a chase, a picnic goes out for a snack, and the
+   light turns gold for sitting together. */
+function playdateDecor(act) {
+  if (act === 'leaf') {
+    const leaves = [[62, 52, 7, 18], [118, 76, 5.4, 52], [176, 46, 6.2, -20], [232, 92, 5, 36], [290, 58, 6.8, 70], [338, 104, 5.2, -12], [150, 118, 4.4, 44]];
+    return `<g>
+      ${leaves.map(([x, y, s, a], i) => `<g transform="translate(${x} ${y}) rotate(${a})" opacity="${(0.86 - (i % 3) * 0.12).toFixed(2)}">
+        <path d="M${-s} 0 q ${s * 0.5} ${-s * 0.9} ${s * 2} 0 q ${-s * 1.5} ${s * 0.9} ${-s * 2} 0 Z" fill="${LEAF_COLS[i % 4]}"/>
+        <path d="M${-s} 0 H ${s}" stroke="#7a4a22" stroke-width="0.9" opacity="0.5"/>
+      </g>`).join('')}
+      <path d="M34 94 q 26 -18 56 -6 q 20 8 40 -2" stroke="#fff6e0" stroke-width="2" fill="none" opacity="0.34" stroke-linecap="round"/>
+      <path d="M246 128 q 28 -14 54 -2 q 16 6 30 -2" stroke="#fff6e0" stroke-width="2" fill="none" opacity="0.28" stroke-linecap="round"/>
+      <path d="M96 140 q 22 -10 44 0" stroke="#fff6e0" stroke-width="1.6" fill="none" opacity="0.24" stroke-linecap="round"/>
+    </g>`;
+  }
+  if (act === 'snack') {
+    return `<g>
+      <ellipse cx="200" cy="166" rx="92" ry="20" fill="#2a1c0e" opacity="0.16"/>
+      <path d="M120 152 h160 l-13 32 h-134 Z" fill="#f6ecd8"/>
+      <path d="M120 152 h160 l-3 7 h-154 Z" fill="#fffaf1" opacity="0.7"/>
+      <g stroke="#d98a92" stroke-width="3" opacity="0.5">
+        <path d="M130 166 h140 M138 178 h124"/>
+      </g>
+      <g stroke="#7fa9c4" stroke-width="2" opacity="0.42">
+        <path d="M156 156 v26 M200 156 v26 M244 156 v26"/>
+      </g>
+      <ellipse cx="168" cy="154" rx="25" ry="8.6" fill="#fffaf1"/>
+      <ellipse cx="168" cy="152" rx="19" ry="6" fill="#f0e6d2"/>
+      <circle cx="160" cy="148" r="6.8" fill="#c96b4a"/>
+      <path d="M160 141 q 2 -4 5 -5" stroke="#6f8c5c" stroke-width="1.6" fill="none"/>
+      <circle cx="178" cy="146" r="5.2" fill="#e8b04b"/>
+      <ellipse cx="238" cy="156" rx="21" ry="7.6" fill="#fffaf1"/>
+      <ellipse cx="238" cy="154" rx="16" ry="5.2" fill="#c9dcf0" opacity="0.92"/>
+      <ellipse cx="238" cy="152" rx="11" ry="3.2" fill="#e4f0fb" opacity="0.8"/>
+    </g>`;
+  }
+  if (act === 'sit') {
+    return `<g>
+      <ellipse cx="200" cy="110" rx="160" ry="74" fill="#ffd9a0" opacity="0.18"/>
+      <ellipse cx="120" cy="168" rx="36" ry="10" fill="#2a1c0e" opacity="0.18"/>
+      <path d="M84 156 q 36 -24 72 0 q 4 14 -36 14 q -40 0 -36 -14 Z" fill="#8b7bb8" opacity="0.8"/>
+      <ellipse cx="120" cy="152" rx="26" ry="6.4" fill="#a596c9" opacity="0.6"/>
+      <ellipse cx="280" cy="170" rx="36" ry="10" fill="#2a1c0e" opacity="0.18"/>
+      <path d="M244 158 q 36 -24 72 0 q 4 14 -36 14 q -40 0 -36 -14 Z" fill="#7fa9c4" opacity="0.78"/>
+      <ellipse cx="280" cy="154" rx="26" ry="6.4" fill="#a3c6dc" opacity="0.55"/>
+      <g fill="#fff3c8">
+        <circle cx="206" cy="72" r="2.2" opacity="0.6"/>
+        <circle cx="244" cy="56" r="1.8" opacity="0.5"/>
+        <circle cx="172" cy="60" r="1.6" opacity="0.5"/>
+        <circle cx="130" cy="88" r="1.4" opacity="0.4"/>
+      </g>
+    </g>`;
+  }
+  return `<g><ellipse cx="200" cy="116" rx="150" ry="70" fill="#fff0c8" opacity="0.14"/></g>`;
+}
+
+export function playdateSceneSVG(actId, season) {
+  const base = { sky: ['#b8dced', '#eef2cf'], floor: '#b7c48a', wall: '#dfecc4', accent: '#7d9a6b', detail: '#e8b04b' };
+  const seasonId = season === undefined || season === null ? seasonOfDate(new Date()) : season;
+  const seasonal = (SEASON_SCENE[seasonId] && SEASON_SCENE[seasonId].garden) || null;
+  const pal = seasonal ? { ...base, ...seasonal } : base;
+  const act = actId === 'leaf' || actId === 'snack' || actId === 'sit' ? actId : null;
+  const phase = act === 'sit' ? 'dusk' : 'day';
+  const body = gardenScene(pal, phase, seasonId) + playdateDecor(act);
+  return `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+}
+
 /* small adventure spot illustrations */
 export function spotArt(spotId, phase = 'day') {
   const night = phase === 'night';

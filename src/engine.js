@@ -8,7 +8,7 @@ import {
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
   RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
-  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, ROUTINE_MOMENTS, pick,
+  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -650,6 +650,60 @@ export function routineMomentLift(pet, momentId) {
   n.happiness = clamp(n.happiness + 5);
   addBond(pet, 2);
   return { moment, line: moment.line, happiness: 5, bond: 2 };
+}
+
+/* ------------------------------------------------------------ playdates */
+
+/* A short outing with a neighbour met in the herbarium. One act, a small lift
+   for the pet, a line for its history and a pressed entry for the breed's
+   page in the book. */
+export function carePlaydate(pet, friend, actId = 'leaf') {
+  if (!pet || !friend || !friend.breedId) return null;
+  const act = PLAYDATE_ACTS.find((a) => a.id === actId) || PLAYDATE_ACTS[0];
+  const breed = breedById(friend.breedId);
+  const friendName = friend.name || (breed ? `the ${breed.name} from next door` : 'your neighbour');
+  const fill = (s) => String(s == null ? '' : s)
+    .replace(/\{friend\}/g, friendName)
+    .replace(/\{pet\}/g, pet.name);
+  const say = (v) => fill(Array.isArray(v) ? pick(v) : String(v == null ? '' : v));
+  const n = pet.care.needs;
+  const before = n.happiness;
+  const happy = act.happiness != null ? act.happiness : 6;
+  const bond = act.bond != null ? act.bond : 2.4;
+  n.happiness = clamp(n.happiness + happy);
+  addBond(pet, bond);
+  pet.counters.playdates = (pet.counters.playdates || 0) + 1;
+  const journal = say(act.journal);
+  pushJournal(pet, 'play', journal);
+  const coatSrc = friend.coat && friend.coat.base ? friend.coat : (breed ? breed.coat : null);
+  const entry = {
+    id: uid('enc'),
+    at: petNow(pet),
+    breedId: friend.breedId,
+    how: 'playdate',
+    howLabel: act.how,
+    where: act.where,
+    name: friend.name || null,
+    petId: null,
+    personality: friend.personality || null,
+    traits: Array.isArray(friend.traits) ? [...friend.traits] : [],
+    quirk: friend.quirk || null,
+    coat: coatSrc ? { base: coatSrc.base, belly: coatSrc.belly, shade: coatSrc.shade, ear: coatSrc.ear } : null,
+    stage: friend.stage || null,
+    adopted: false,
+    note: { by: pet.name, role: 'resident', text: say(act.note) },
+    playdate: { act: act.id, actLabel: act.label, withPet: pet.name, withPetId: pet.id },
+  };
+  return {
+    act,
+    friendName,
+    gain: { happiness: Math.round(n.happiness - before), bond },
+    yourLine: say(act.yours),
+    reply: say(act.reply),
+    close: say(act.close),
+    journal,
+    encounter: entry,
+  };
 }
 
 /* ------------------------------------------------------------ lying together */
@@ -1511,6 +1565,7 @@ export const ENCOUNTER_KINDS = {
   crossed: { how: 'Crossed in from Habitat', where: 'The crossing gate between Habitat and here' },
   imported: { how: 'Came in as a record', where: 'A record carried in from somewhere else' },
   seeded: { how: 'Seed pet from the demo account', where: 'The demo shelf on the demo owner account' },
+  playdate: { how: 'Playdate in the garden', where: 'Next door, in a neighbour garden' },
 };
 
 /* a note the household (or the one you just met) made at the time */
@@ -1519,7 +1574,7 @@ export function herbariumNote(how, breed, others = [], random = Math.random) {
   const other = Array.isArray(others) && others.length
     ? others[Math.floor(random() * others.length)]
     : null;
-  if (how === 'met') {
+  if (how === 'met' || how === 'playdate') {
     if (other) return { by: other.name || 'Your pet', role: 'resident', text: line(HERBARIUM.metResident) };
     return { by: null, role: 'met', text: line(HERBARIUM.metOwn) };
   }
