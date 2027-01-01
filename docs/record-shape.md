@@ -63,6 +63,7 @@ that is exported, imported or carried through a crossing arrives as the same pet
 | `training` | object\<string, TrainingRecord\> | In-progress training-course practice per trick id; only known trick ids survive import. |
 | `unlocks` | array\<string\> | Earned unlock ids (toys, scenes, accessories, perks). |
 | `accessory` | string \| null | Id of the equipped accessory, or `null`. |
+| `decor` | array\<DecorPlacement\> | Saved room layout for the home room; see the `decor` table. |
 | `contest` | object\<string, ContestState\> | Contest progress keyed by class id (standing classes and any seasonal class), including seasonal classes such as `blossom`. |
 | `adventure` | Adventure \| null | Active choose-your-path outing, or `null` when home. |
 | `adventuresDone` | integer | Lifetime completed outings. |
@@ -280,6 +281,16 @@ Unknown counters are preserved. The standard counters are:
 | `nameLearned` | Set to 1 when the pet knows its name. |
 | `playdates` | Neighbour playdates taken part in. |
 
+### `decor` entry
+
+One furnishing placed in the home room. The saved layout travels with the pet
+record and is what the room scene, the pet's habits and photographs use.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `item` | string | Furnishing id: `bed`, `bowl`, `toy-basket`, `plant` or `window-seat`. |
+| `spot` | string | Room spot id. Floor spots: `left`, `window`, `rug`, `right`. Table spots: `table`, `sill`. |
+
 ### `seasons`
 
 | Field | Type | Meaning |
@@ -480,6 +491,10 @@ For an accepted record:
 - `training` only keeps entries for known trick ids, normalised to non-negative
   numbers `progress`, `sessions` and `best`.
 - `unlocks` is preserved if an array, otherwise `[]`.
+- `decor` only keeps valid placements: a known furnishing (`bed`, `bowl`,
+  `toy-basket`, `plant`, `window-seat`) on a known room spot (`left`, `window`,
+  `rug`, `right` floor spots; `table`, `sill` table spots) of a kind the piece
+  can sit on, with one placement per furnishing and one per spot.
 - `lineage` is preserved when supplied (with `parents` and `grandparents`
   defaulted to arrays); otherwise it defaults to
   `{ "parents": [], "grandparents": [], "origin": "imported" }`.

@@ -2093,6 +2093,125 @@ async function main() {
   }
   ok('playdates: a neighbour outing shaped by the choice, lifted, and written into history and the herbarium');
 
+  /* 36. room decorator: furnishings on floor and table spots, saved with the
+     pet, drawn in the room and photographs, and lived in by the pet */
+  try {
+    const furns = roster.FURNISHINGS;
+    const spots = roster.ROOM_SPOTS;
+    if (!Array.isArray(furns) || furns.length < 5) fail('furnishings missing');
+    else for (const id of ['bed', 'bowl', 'toy-basket', 'plant', 'window-seat']) {
+      if (!furns.some((f) => f.id === id)) fail(`furnishing ${id} missing`);
+    }
+    if (!Array.isArray(spots) || spots.length < 4) fail('room spots missing');
+    else {
+      if (!spots.some((s) => s.kind === 'floor')) fail('room needs floor spots');
+      if (!spots.some((s) => s.kind === 'table')) fail('room needs table spots');
+      const spotIds = new Set();
+      for (const s of spots) {
+        if (!s.id || spotIds.has(s.id)) fail(`room spot ${s.id || '?'} has no unique id`);
+        spotIds.add(s.id);
+        if (!s.label) fail(`room spot ${s.id}: missing label`);
+        if (!['floor', 'table'].includes(s.kind)) fail(`room spot ${s.id}: unknown kind ${s.kind}`);
+        if (!(s.x > 0 && s.x < 400 && s.y > 0 && s.y < 260)) fail(`room spot ${s.id}: out of the room`);
+      }
+    }
+
+    const decRoster = engine.storeRoster('2026-03-03');
+    const decPet = engine.candidateToPet(decRoster[0], { name: 'Pip', owner: { id: 'o1', name: 'Sam' } });
+    if (!Array.isArray(decPet.decor) || decPet.decor.length) fail('a fresh pet should start with an empty room layout');
+    if (engine.unlockedFurnishings(decPet).length !== furns.length) fail('every unlocked furnishing should be offered');
+    engine.setDecor(decPet, [
+      { item: 'bed', spot: 'left' },
+      { item: 'bowl', spot: 'table' },
+      { item: 'plant', spot: 'sill' },
+      { item: 'toy-basket', spot: 'left' },
+      { item: 'window-seat', spot: 'nope' },
+      { item: 'nope', spot: 'rug' },
+      { item: 'bed', spot: 'left' },
+      { item: 'bowl', spot: 'right' },
+    ]);
+    const dl = engine.decorList(decPet);
+    if (dl.length !== 3) fail(`the layout should keep only three valid placements, got ${dl.length}`);
+    if (!dl.some((p) => p.item === 'bed' && p.spot === 'left')) fail('a valid placement should be kept');
+    if (dl.some((p) => p.item === 'bowl' && p.spot === 'right')) fail('one furnishing should not be placed twice');
+    if (dl.some((p) => p.item === 'toy-basket')) fail('a spot should hold only one furnishing');
+    const bedSpot = engine.decorSpot(decPet, 'bed');
+    if (!bedSpot || bedSpot.id !== 'left' || bedSpot.item !== 'bed') fail('decorSpot should find where a furnishing sits');
+    engine.setDecor(decPet, [{ item: 'bed', spot: 'table' }]);
+    if (engine.decorList(decPet).length !== 0) fail('a bed should not sit on a table spot');
+
+    engine.setDecor(decPet, [
+      { item: 'bed', spot: 'left' },
+      { item: 'bowl', spot: 'table' },
+      { item: 'toy-basket', spot: 'rug' },
+      { item: 'plant', spot: 'sill' },
+      { item: 'window-seat', spot: 'right' },
+    ]);
+    const decRound = engine.importPet(engine.exportString(decPet));
+    if (!decRound.ok) fail('a pet with a room layout should export and import cleanly');
+    else if (engine.decorList(decRound.pet).length !== 5) fail('the room layout should survive export and import');
+
+    const scenePlain = scenes.sceneSVG('home', 'day', 'spring');
+    const sceneDecor = scenes.sceneSVG('home', 'day', 'spring', engine.decorList(decPet));
+    if (sceneDecor === scenePlain) fail('the room scene should show placed furnishings');
+    if (sceneDecor.includes('NaN') || sceneDecor.includes('undefined')) fail('the decorated room produced NaN/undefined');
+    for (const f of furns) {
+      const spotFor = f.kinds.includes('table') ? 'sill' : 'right';
+      const fScene = scenes.sceneSVG('home', 'night', 'winter', [{ item: f.id, spot: spotFor }]);
+      if (fScene === scenes.sceneSVG('home', 'night', 'winter')) fail(`furnishing ${f.id} did not change the room`);
+      if (fScene.includes('NaN') || fScene.includes('undefined')) fail(`furnishing ${f.id} produced NaN/undefined`);
+      const fCard = scenes.furnishingCardSVG(f.id);
+      if (!fCard || !fCard.includes('<svg') || fCard.includes('NaN') || fCard.includes('undefined')) fail(`furnishing card for ${f.id} is broken`);
+    }
+
+    const shimDecPhoto = path.join(shimDir, 'photo_decor_shim.mjs');
+    fs.writeFileSync(shimDecPhoto, `export * from '${SRC}/photo.js';\n`);
+    const photoDec = await import('file://' + shimDecPhoto);
+    const decBreed = BREEDS.find((b) => b.id === decPet.breed);
+    const decPlainCard = photoDec.photoCardSVG(decBreed, decPet, { sceneId: 'home', phase: 'day', dayPart: 'day', dateLabel: 'today' });
+    const decRoomCard = photoDec.photoCardSVG(decBreed, decPet, { sceneId: 'home', phase: 'day', dayPart: 'day', dateLabel: 'today', decor: engine.decorList(decPet) });
+    if (decPlainCard === decRoomCard) fail('photographs should show the saved room layout');
+    if (decRoomCard.includes('NaN') || decRoomCard.includes('undefined')) fail('a photograph of the decorated room produced NaN/undefined');
+
+    if (typeof behaviour.restSpot !== 'function') fail('behaviour.restSpot missing');
+    else if (typeof behaviour.sceneXToBrain !== 'function') fail('behaviour.sceneXToBrain missing');
+    else {
+      const noBed = engine.candidateToPet(decRoster[1], { name: 'NoBed', owner: { id: 'o1', name: 'Sam' } });
+      const plainRest = behaviour.restSpot(noBed);
+      if (!(plainRest >= -1 && plainRest <= 1)) fail('a pet without a bed should still have a resting spot in the room');
+      const bedPet = engine.candidateToPet(decRoster[2], { name: 'Bed', owner: { id: 'o1', name: 'Sam' } });
+      engine.setDecor(bedPet, [{ item: 'bed', spot: 'right' }]);
+      const bedRest = behaviour.restSpot(bedPet);
+      const expectX = behaviour.sceneXToBrain(engine.decorSpot(bedPet, 'bed').x);
+      if (Math.abs(bedRest - expectX) > 0.001) fail('a pet with a bed should rest at the bed');
+      if (behaviour.goToSpot(bedPet, 'bowl') !== false) fail('goToSpot should fail for an unplaced furnishing');
+      engine.setDecor(bedPet, [{ item: 'bed', spot: 'right' }, { item: 'bowl', spot: 'left' }, { item: 'toy-basket', spot: 'rug' }]);
+      const bBrain = behaviour.brainFor(bedPet);
+      if (behaviour.goToSpot(bedPet, 'bowl') !== true) fail('goToSpot should send the pet to a placed bowl');
+      if (bBrain.state !== 'wander') fail('goToSpot should walk the pet to the spot');
+      if (Math.abs(bBrain.targetX - behaviour.sceneXToBrain(engine.decorSpot(bedPet, 'bowl').x)) > 0.001) fail('goToSpot should target the placed furnishing');
+      bedPet.home.scene = 'garden';
+      if (behaviour.goToSpot(bedPet, 'bowl') !== false) fail('spots belong to the home room only');
+    }
+
+    const decScreens = read('screens.js');
+    const decApp = read('app.js');
+    const decPhoto = read('photo.js');
+    const decCss = fs.readFileSync(path.resolve(SRC, '..', 'styles.css'), 'utf8');
+    if (!decApp.includes("case 'decorate': return decorateScreen(ctx)")) fail('the decorator should have its own route');
+    if (!decScreens.includes('export function decorateScreen')) fail('the decorator screen is missing');
+    if (!decScreens.includes('data-act="decorate"')) fail('the room should offer a way into the decorator');
+    if (!decScreens.includes('id="decor-save"') || !decScreens.includes('id="decor-back"')) fail('the decorator needs Save and Back buttons');
+    if (!decScreens.includes('E.setDecor(pet')) fail('saving the room should store the layout on the pet');
+    if (!decScreens.includes('furnishingCardSVG(')) fail('the shelf strip should show illustrated furnishing cards');
+    if (!decScreens.includes('decorList(pet)')) fail('the home scene and photographs should use the saved layout');
+    if (!decPhoto.includes('opts.decor')) fail('photo cards should draw the saved room layout');
+    if (!decCss.includes('.decor-screen') || !decCss.includes('.decor-spot') || !decCss.includes('.decor-card')) fail('the decorator needs styles');
+  } catch (e) {
+    fail('room decorator checks threw: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n'));
+  }
+  ok('room decorator: floor and table spots, saved with the pet, drawn in the room and photos, lived in');
+
   console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'ALL CHECKS PASSED'));
   process.exit(failures ? 1 : 0);
 }

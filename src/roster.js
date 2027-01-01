@@ -621,6 +621,27 @@ export const UNLOCKS = [
   { id: 'perk-gate-key', kind: 'perk', name: 'Crossing Sash', note: 'Your pet travels to Habitat wearing something smart.', cost: { crossovers: 1 }, icon: 'key', tint: '#7fa9c4' },
 ];
 
+/* ---------- room furnishings: pieces to arrange around the home room ---------- */
+/* Each piece lists the kinds of spot it can sit on (floor or table) and, where
+   it has one, what the pet uses it for. */
+export const FURNISHINGS = [
+  { id: 'bed', name: 'Bed', kinds: ['floor'], use: 'doze', blurb: 'A soft place to curl up and doze.' },
+  { id: 'bowl', name: 'Bowl', kinds: ['floor', 'table'], use: 'eat', blurb: 'Where meals are served.' },
+  { id: 'toy-basket', name: 'Toy basket', kinds: ['floor'], use: 'play', blurb: 'A basket of things to chase.' },
+  { id: 'plant', name: 'Plant', kinds: ['floor', 'table'], blurb: 'Something green and quietly growing.' },
+  { id: 'window-seat', name: 'Window seat', kinds: ['floor'], use: 'watch', blurb: 'A padded perch for watching the room.' },
+];
+
+/* the spots a furnishing can be placed on: floor spots and table spots */
+export const ROOM_SPOTS = [
+  { id: 'left', label: 'Left corner', kind: 'floor', x: 100, y: 226 },
+  { id: 'window', label: 'Under the window', kind: 'floor', x: 150, y: 200 },
+  { id: 'rug', label: 'On the rug', kind: 'floor', x: 258, y: 242 },
+  { id: 'right', label: 'Right corner', kind: 'floor', x: 322, y: 238 },
+  { id: 'table', label: 'Side table', kind: 'table', x: 298, y: 196 },
+  { id: 'sill', label: 'Windowsill', kind: 'table', x: 128, y: 136 },
+];
+
 /* ---------- scenes ---------- */
 export const SCENES = {
   home: {

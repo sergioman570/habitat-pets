@@ -2221,3 +2221,137 @@ body {
   .pd-card__av svg { width: 50px; height: 50px; }
   .pd-card__n { font-size: 11.5px; }
 }
+
+/* ---------- room decorator ---------- */
+.decor-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+  color: var(--ink);
+}
+.decor-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  background: linear-gradient(180deg, rgba(255, 250, 241, 0.97), rgba(247, 241, 230, 0.94));
+  border-bottom: 1px solid var(--line);
+}
+.decor-top__title { font-family: var(--font-display); font-size: 18px; line-height: 1.15; }
+.decor-top__sub { font-size: 11.5px; color: var(--ink-faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decor-stage-wrap {
+  position: relative;
+  flex: 2 1 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(255, 244, 218, 0.7), transparent 62%),
+    var(--cream-deep);
+}
+.decor-canvas {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  background: var(--cream-deep);
+}
+.decor-scene { position: absolute; inset: 0; }
+.decor-scene svg { width: 100%; height: 100%; display: block; }
+.decor-pet {
+  position: absolute;
+  left: 50%;
+  bottom: 2%;
+  width: 52%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 12px rgba(38, 26, 14, 0.2));
+}
+.decor-pet svg { width: 100%; height: auto; display: block; }
+.decor-pet.is-settled svg { transform: translateY(2px) scaleY(0.95); transform-origin: center bottom; }
+.decor-spots { position: absolute; inset: 0; z-index: 4; }
+.decor-spot {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.decor-spot.is-occupied,
+.decor-spot.is-can { opacity: 1; pointer-events: auto; }
+.decor-spot__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 250, 241, 0.9);
+  background: rgba(58, 50, 40, 0.32);
+  box-shadow: 0 0 0 2px rgba(255, 250, 241, 0.4);
+  transition: transform 160ms ease, background 160ms ease, box-shadow 200ms ease;
+}
+.decor-spot.is-can .decor-spot__dot {
+  width: 26px;
+  height: 26px;
+  border: 2px dashed var(--sage);
+  background: rgba(255, 250, 241, 0.85);
+  box-shadow: 0 0 0 6px rgba(125, 154, 107, 0.2), 0 0 18px 6px rgba(125, 154, 107, 0.5);
+  animation: decor-glow 1.3s ease-in-out infinite;
+}
+@keyframes decor-glow { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+.decor-spot:focus-visible { outline: 3px solid #3f6b85; outline-offset: 2px; }
+.decor-shelf {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, var(--cream), var(--paper));
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 26px -18px rgba(58, 50, 40, 0.45);
+}
+.decor-shelf__head { display: flex; align-items: baseline; gap: 8px; padding: 0 14px; }
+.decor-shelf__title { font-family: var(--font-display); font-size: 16px; }
+.decor-shelf__strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 14px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+.decor-card {
+  flex: none;
+  width: 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 8px 9px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf8, var(--paper));
+  border: 1px solid var(--line);
+  text-align: center;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 6px 14px -12px rgba(58, 40, 24, 0.5);
+  transition: transform 120ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.decor-card:active { transform: scale(0.97); }
+.decor-card.is-sel {
+  border-color: var(--sage);
+  box-shadow: 0 0 0 2px rgba(125, 154, 107, 0.3), var(--shadow-md);
+  transform: translateY(-2px);
+}
+.decor-card__art { width: 88px; height: 66px; display: block; }
+.decor-card__art svg { width: 100%; height: 100%; display: block; }
+.decor-card__n { display: block; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.decor-card__tag { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--sage-deep); }
+.decor-shelf__note { padding: 0 14px; line-height: 1.45; min-height: 2.2em; }

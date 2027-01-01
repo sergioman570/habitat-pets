@@ -4,6 +4,8 @@
    rugs, plants and weather, so the room feels like somewhere rather than a
    backdrop behind a pet. */
 
+import { FURNISHINGS, ROOM_SPOTS } from './roster.js';
+
 const PHASE = {
   dawn: { label: 'Dawn', sky: ['#f6d3b4', '#fbe9d2'], sun: '#f3b06a', sunY: 0.62, light: 0.55, stars: 0, floorTint: 0.1, shaft: 0.16 },
   day: { label: 'Day', sky: null, sun: '#f7d98a', sunY: 0.24, light: 1, stars: 0, floorTint: 0, shaft: 0.2 },
@@ -351,7 +353,7 @@ function contactShadow(cx, cy, rx, ry, op = 0.18) {
 }
 
 /* ---------------------------------------------------------------- home */
-function homeScene(pal, phase, season) {
+function homeScene(pal, phase, season, decor) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
@@ -380,6 +382,8 @@ function homeScene(pal, phase, season) {
   const hillNear = night ? '#2e3b4d' : mixHex(detail, '#6f9a5c', 0.42);
   const sunY = 24 + ph.sunY * 92;
   const bookCols = [accent, detail, '#8b7bb8', '#e8b04b', '#7fa9c4', '#f0e6d2', '#b8562c'];
+  const placements = homePlacements(decor);
+  const hasDecor = placements.length > 0;
 
   return `
   <defs>
@@ -574,6 +578,17 @@ function homeScene(pal, phase, season) {
     <path d="M340 170 q 12 -5 24 0" stroke="#fff8e6" stroke-width="1.4" fill="none" opacity="0.55"/>
   </g>
 
+  <!-- side table by the wall -->
+  <g>
+    ${contactShadow(298, 230, 26, 5, 0.18)}
+    <rect x="280" y="199" width="5" height="31" rx="1.4" fill="${woodLo}"/>
+    <rect x="311" y="199" width="5" height="31" rx="1.4" fill="${woodLo}"/>
+    <rect x="276" y="194" width="44" height="7" rx="3" fill="${wood}"/>
+    <rect x="276" y="194" width="44" height="2.8" rx="1.4" fill="${woodHi}"/>
+    <rect x="291" y="201" width="14" height="2.4" rx="1.2" fill="${woodHi}" opacity="0.65"/>
+  </g>
+
+  ${hasDecor ? homeDecorMarkup(placements, pal) : `
   <!-- potted plant in the corner -->
   <g>
     ${contactShadow(386, 232, 16, 4, 0.2)}
@@ -599,7 +614,7 @@ function homeScene(pal, phase, season) {
     <circle cx="318" cy="246" r="9" fill="none" stroke="${accent}" stroke-width="1.2" opacity="0.45"/>
     <path d="M310 244 q 8 -6 16 0" stroke="#fffaf1" stroke-width="2" fill="none" opacity="0.7"/>
     <circle cx="321" cy="242" r="2.4" fill="#fffaf1" opacity="0.55"/>
-  </g>
+  </g>`}
 
   <!-- the light that comes in from the window -->
   <path d="M116 178 L286 178 L346 260 L58 260 Z" fill="url(#shaftG)" opacity="0.85"/>
@@ -914,8 +929,147 @@ function nookScene(pal, phase, season) {
   `;
 }
 
+/* ---------------------------------------------------------------- furnishings */
+/* Pieces the pet can have around the home room. Everything is drawn in local
+   coordinates with its base at 0,0, so a placement is just a translate. */
+
+function homePlacements(decor) {
+  if (!Array.isArray(decor)) return [];
+  const out = [];
+  const items = new Set();
+  const spots = new Set();
+  for (const d of decor) {
+    if (!d || typeof d !== 'object') continue;
+    const item = FURNISHINGS.find((f) => f.id === d.item);
+    const spot = ROOM_SPOTS.find((s) => s.id === d.spot);
+    if (!item || !spot || !item.kinds.includes(spot.kind)) continue;
+    if (items.has(item.id) || spots.has(spot.id)) continue;
+    items.add(item.id);
+    spots.add(spot.id);
+    out.push({ item: item.id, spot });
+  }
+  return out;
+}
+
+function homeDecorMarkup(placements, pal) {
+  return placements.map(({ item, spot }) => {
+    const scale = spot.kind === 'table' ? 0.78 : 1;
+    return `<g transform="translate(${spot.x} ${spot.y}) scale(${scale})">${furnishingArt(item, pal)}</g>`;
+  }).join('');
+}
+
+export function furnishingArt(itemId, pal) {
+  const p = pal || {};
+  const accent = p.accent || '#c96b4a';
+  const detail = p.detail || '#7d9a6b';
+  const wood = mixHex(p.floor || '#d9b98c', '#8a5a2e', 0.52);
+  const woodHi = lightenHex(wood, 0.3);
+  const woodLo = darkenHex(wood, 0.32);
+
+  if (itemId === 'bed') {
+    const rim = mixHex(accent, '#fffaf1', 0.34);
+    const rimShade = darkenHex(rim, 0.22);
+    const inner = mixHex(accent, '#fff6e8', 0.8);
+    return `<g>
+      <ellipse cx="0" cy="-2" rx="50" ry="9" fill="#2a1c0e" opacity="0.18"/>
+      <ellipse cx="0" cy="-13" rx="46" ry="16" fill="${rim}"/>
+      <ellipse cx="0" cy="-13" rx="46" ry="16" fill="none" stroke="${rimShade}" stroke-width="1.6" opacity="0.45"/>
+      <ellipse cx="0" cy="-17" rx="38" ry="12" fill="${inner}"/>
+      <ellipse cx="0" cy="-19" rx="28" ry="8" fill="#fffaf1" opacity="0.72"/>
+      <path d="M-34 -17 q 6 6 12 2 q 6 6 12 1 q 6 5 12 0 q 6 5 12 -1 q 6 4 12 -2" stroke="${rimShade}" stroke-width="1.3" fill="none" opacity="0.45"/>
+      <g fill="${accent}" opacity="0.35"><circle cx="-43" cy="-12" r="1.5"/><circle cx="43" cy="-12" r="1.5"/></g>
+    </g>`;
+  }
+  if (itemId === 'bowl') {
+    const bowlCol = mixHex(accent, '#fffaf1', 0.2);
+    const bowlHi = lightenHex(bowlCol, 0.42);
+    const bowlLo = darkenHex(bowlCol, 0.28);
+    return `<g>
+      <ellipse cx="0" cy="0" rx="19" ry="5" fill="#2a1c0e" opacity="0.18"/>
+      <path d="M-17 -14 h34 q -2 15 -17 15 q -15 0 -17 -15 Z" fill="${bowlCol}"/>
+      <path d="M-15 -10 q 2 9 10 10" stroke="${bowlHi}" stroke-width="2" fill="none" opacity="0.45"/>
+      <ellipse cx="0" cy="-14" rx="17" ry="4.6" fill="${bowlHi}"/>
+      <ellipse cx="0" cy="-14" rx="13" ry="3.1" fill="#6b4a30" opacity="0.5"/>
+      <g fill="#b07a3c"><circle cx="-6" cy="-14.4" r="2"/><circle cx="0" cy="-15.2" r="1.8"/><circle cx="6" cy="-14.2" r="1.9"/></g>
+      <path d="M-17 -14 h34" stroke="${bowlLo}" stroke-width="1.4" opacity="0.5"/>
+      <circle cx="0" cy="-4.6" r="1.6" fill="#fffaf1" opacity="0.55"/>
+    </g>`;
+  }
+  if (itemId === 'toy-basket') {
+    const ballCol = mixHex(accent, '#fffaf1', 0.3);
+    const ropeCol = mixHex(detail, '#fffaf1', 0.2);
+    return `<g>
+      <ellipse cx="0" cy="0" rx="25" ry="6" fill="#2a1c0e" opacity="0.18"/>
+      <circle cx="-8" cy="-24" r="8" fill="${ballCol}"/>
+      <path d="M-14 -26 q 6 -4 12 0" stroke="#fffaf1" stroke-width="2" fill="none" opacity="0.6"/>
+      <path d="M3 -25 q 9 -6 15 3" stroke="${ropeCol}" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+      <path d="M-23 -22 h46 l-5 22 h-36 Z" fill="${wood}"/>
+      <g stroke="${woodLo}" stroke-width="1.3" opacity="0.55" fill="none">
+        <path d="M-19 -15 h38"/><path d="M-18 -9 h36"/><path d="M-17 -3 h34"/>
+        <path d="M-12 -22 l3 22 M-4 -22 l2 22 M5 -22 l-1 22 M13 -22 l-3 22"/>
+      </g>
+      <rect x="-25" y="-26" width="50" height="5.4" rx="2.7" fill="${woodHi}"/>
+      <rect x="-25" y="-26" width="50" height="2" rx="1" fill="#fffaf1" opacity="0.35"/>
+    </g>`;
+  }
+  if (itemId === 'plant') {
+    const pot = mixHex(accent, '#fffaf1', 0.12);
+    const potHi = lightenHex(pot, 0.38);
+    const leafA = mixHex(detail, '#6f8c5c', 0.5);
+    const leafB = lightenHex(leafA, 0.22);
+    return `<g>
+      <ellipse cx="0" cy="0" rx="17" ry="4.4" fill="#2a1c0e" opacity="0.18"/>
+      <path d="M0 -21 q -2 -12 -11 -18 M0 -21 q 2 -12 11 -17 M0 -21 q -1 -10 -3 -18" stroke="#6f8c5c" stroke-width="2" fill="none"/>
+      <ellipse cx="-12" cy="-38" rx="8" ry="4.6" fill="${leafA}" transform="rotate(-30 -12 -38)"/>
+      <ellipse cx="12" cy="-37" rx="8" ry="4.4" fill="${leafB}" transform="rotate(28 12 -37)"/>
+      <ellipse cx="-2" cy="-41" rx="7" ry="4.2" fill="${leafA}" transform="rotate(-4 -2 -41)"/>
+      <ellipse cx="-15" cy="-27" rx="6.4" ry="3.8" fill="${leafB}" transform="rotate(-46 -15 -27)"/>
+      <ellipse cx="15" cy="-28" rx="6.4" ry="3.8" fill="${leafA}" transform="rotate(44 15 -28)"/>
+      <path d="M-13 -21 h26 l-4 21 h-18 Z" fill="${pot}"/>
+      <path d="M-12 -18 q 1 10 5 16" stroke="${potHi}" stroke-width="2" fill="none" opacity="0.4"/>
+      <rect x="-14.5" y="-24" width="29" height="4.4" rx="2.2" fill="${potHi}"/>
+    </g>`;
+  }
+  if (itemId === 'window-seat') {
+    const cushion = mixHex(detail, '#fffaf1', 0.38);
+    const cushionHi = lightenHex(cushion, 0.36);
+    const cushionLo = darkenHex(cushion, 0.26);
+    return `<g>
+      <ellipse cx="0" cy="0" rx="46" ry="7" fill="#2a1c0e" opacity="0.16"/>
+      <rect x="-34" y="-10" width="8" height="10" rx="2" fill="${wood}"/>
+      <rect x="26" y="-10" width="8" height="10" rx="2" fill="${wood}"/>
+      <rect x="-42" y="-20" width="84" height="12" rx="4" fill="${wood}"/>
+      <rect x="-42" y="-20" width="84" height="3" rx="1.5" fill="${woodHi}" opacity="0.8"/>
+      <rect x="-36" y="-23" width="72" height="9" rx="4" fill="${cushion}"/>
+      <rect x="-36" y="-23" width="72" height="3" rx="1.5" fill="${cushionHi}" opacity="0.7"/>
+      <rect x="-38" y="-45" width="76" height="24" rx="8" fill="${cushion}"/>
+      <rect x="-38" y="-45" width="76" height="24" rx="8" fill="none" stroke="${cushionLo}" stroke-width="1.4" opacity="0.55"/>
+      <path d="M-22 -38 h44 M-22 -30 h44" stroke="${cushionLo}" stroke-width="1.2" opacity="0.4"/>
+      <g fill="${cushionHi}" opacity="0.7">
+        <circle cx="-14" cy="-38" r="1.8"/><circle cx="0" cy="-38" r="1.8"/><circle cx="14" cy="-38" r="1.8"/>
+        <circle cx="-14" cy="-30" r="1.8"/><circle cx="0" cy="-30" r="1.8"/><circle cx="14" cy="-30" r="1.8"/>
+      </g>
+      <rect x="14" y="-36" width="22" height="16" rx="6" fill="${mixHex(accent, '#fffaf1', 0.48)}" transform="rotate(8 25 -28)"/>
+      <path d="M17 -32 l16 2" stroke="${accent}" stroke-width="1.2" opacity="0.45"/>
+    </g>`;
+  }
+  return '';
+}
+
+export function furnishingCardSVG(itemId) {
+  const pal = { accent: '#c96b4a', detail: '#7d9a6b', floor: '#d9b98c' };
+  const scales = { bed: 0.68, bowl: 1.35, 'toy-basket': 1.08, plant: 1.08, 'window-seat': 0.78 };
+  const scale = scales[itemId] || 1;
+  return `<svg viewBox="0 0 96 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="1.5" y="1.5" width="93" height="69" rx="14" fill="#fff6e8"/>
+    <rect x="5" y="5" width="86" height="62" rx="11" fill="none" stroke="#f0e2c9" stroke-width="1.2"/>
+    <ellipse cx="48" cy="61" rx="30" ry="5" fill="#2a1c0e" opacity="0.07"/>
+    <g transform="translate(48 59) scale(${scale})">${furnishingArt(itemId, pal)}</g>
+  </svg>`;
+}
+
 /* ---------------------------------------------------------------- api */
-export function sceneSVG(sceneId, phase, season) {
+export function sceneSVG(sceneId, phase, season, decor) {
   const basePalettes = {
     home: { sky: ['#cfe3ec', '#e9eddb'], floor: '#d9b98c', wall: '#ece0c8', accent: '#c96b4a', detail: '#7d9a6b' },
     garden: { sky: ['#b8dced', '#eef2cf'], floor: '#b7c48a', wall: '#dfecc4', accent: '#7d9a6b', detail: '#e8b04b' },
@@ -927,7 +1081,7 @@ export function sceneSVG(sceneId, phase, season) {
   const pal = seasonal ? { ...base, ...seasonal } : base;
   const body = sceneId === 'garden' ? gardenScene(pal, phase, seasonId)
     : sceneId === 'nook' ? nookScene(pal, phase, seasonId)
-    : homeScene(pal, phase, seasonId);
+    : homeScene(pal, phase, seasonId, decor);
   return `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 }
 

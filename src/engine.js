@@ -8,7 +8,7 @@ import {
   NEED_META, NEED_KEYS, STAGES, STAGE_ORDER, BOND_TIERS, bondTier,
   CONTEST_CLASSES, CONTEST_CRITERIA, PROMOTION_NEED, PROMOTION_PAR, JUDGE_VERDICTS,
   RANKS, UNLOCKS, TOYS, ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS,
-  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, pick,
+  SCENES, SEASONS, SEASON_FINDS, SEASONAL_CLASSES, TRICKS, HERBARIUM, SPEECH, WALK_ROUTES, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, FURNISHINGS, ROOM_SPOTS, pick,
 } from './roster.js';
 
 export const RECORD_FORMAT = 'habitat.pet';
@@ -185,6 +185,7 @@ export function candidateToPet(candidate, { name, owner, scene = 'home' }, t = n
     training: {},
     unlocks: [],
     accessory: null,
+    decor: [],
     contest: Object.fromEntries(CONTEST_CLASSES.map((c) => [c.id, { rank: 0, xp: 0, entries: 0, best: 0, wins: 0 }])),
     adventure: null,
     adventuresDone: 0,
@@ -1462,6 +1463,52 @@ export function availableAccessories(pet) {
   return Object.values(ACCESSORIES).filter((a) => (pet.unlocks || []).includes(a.id));
 }
 
+/* ------------------------------------------------------------ room layout */
+
+/* the saved layout for the home room: at most one placement per furnishing,
+   each on a floor or table spot its piece can sit on */
+export function decorList(pet) {
+  const raw = pet && Array.isArray(pet.decor) ? pet.decor : [];
+  const out = [];
+  const usedItems = new Set();
+  const usedSpots = new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = FURNISHINGS.find((f) => f.id === entry.item);
+    const spot = ROOM_SPOTS.find((s) => s.id === entry.spot);
+    if (!item || !spot) continue;
+    if (!item.kinds.includes(spot.kind)) continue;
+    if (usedItems.has(item.id) || usedSpots.has(spot.id)) continue;
+    usedItems.add(item.id);
+    usedSpots.add(spot.id);
+    out.push({ item: item.id, spot: spot.id });
+  }
+  return out;
+}
+
+export function setDecor(pet, placements) {
+  if (!pet) return [];
+  pet.decor = decorList({ decor: Array.isArray(placements) ? placements : [] });
+  return pet.decor;
+}
+
+export function unlockedFurnishings(pet) {
+  const have = new Set((pet && pet.unlocks) || []);
+  return FURNISHINGS.filter((f) => !f.unlock || have.has(f.unlock));
+}
+
+/* where a furnishing sits in the home room, or null when it is not placed
+   (or when the pet is in another scene) */
+export function decorSpot(pet, itemId) {
+  if (!pet || ((pet.home && pet.home.scene) || 'home') !== 'home') return null;
+  const entry = decorList(pet).find((p) => p.item === itemId);
+  if (!entry) return null;
+  const spot = ROOM_SPOTS.find((s) => s.id === entry.spot);
+  if (!spot) return null;
+  const item = FURNISHINGS.find((f) => f.id === itemId);
+  return { ...spot, item: itemId, itemName: item ? item.name : itemId };
+}
+
 /* ------------------------------------------------------------ seasons */
 
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
@@ -2085,6 +2132,7 @@ export function importPet(raw) {
     }
   }
   merged.unlocks = Array.isArray(obj.unlocks) ? obj.unlocks : [];
+  merged.decor = decorList({ decor: Array.isArray(obj.decor) ? obj.decor : [] });
   merged.walkLog = Array.isArray(obj.walkLog) ? obj.walkLog.slice(0, 30) : [];
   merged.memory = deepMerge(base.memory, obj.memory || {});
   memoryOf(merged);

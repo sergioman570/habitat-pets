@@ -94,10 +94,25 @@ const RANGE = {
   settle: [11000, 17000],
 };
 
-/* where this pet likes to settle: their spot, the same one every evening */
-function restSpot(pet) {
+/* the room is 400 units wide and the pet's centre can travel about 96 units
+   either side of the middle, so a room spot maps onto a brain x like this */
+const ROOM_HALF_TRAVEL = 96;
+export function sceneXToBrain(x) {
+  return Math.max(-1, Math.min(1, (Number(x) - 200) / ROOM_HALF_TRAVEL));
+}
+
+/* where this pet likes to settle: its bed if one is laid out in the room,
+   otherwise the spot it chose for itself */
+export function restSpot(pet) {
+  const bed = E.decorSpot(pet, 'bed');
+  if (bed) return sceneXToBrain(bed.x);
   const h = E.hashString(`${pet.id}:rest`);
   return -0.55 + ((h % 1000) / 1000) * 0.95;
+}
+
+function spotX(pet, itemId) {
+  const spot = E.decorSpot(pet, itemId);
+  return spot ? sceneXToBrain(spot.x) : null;
 }
 
 /* ------------------------------------------------------------ environment */
@@ -366,22 +381,46 @@ function enterBehaviour(pet, brain, id, nowMs, opts = {}) {
   brain.sniffSide = null;
 
   if (id === 'wander') {
-    let tx = (r * 2 - 1) * 0.78;
-    if (Math.abs(tx - brain.x) < 0.24) tx = brain.x > 0 ? -0.55 : 0.55;
-    brain.targetX = Math.max(-0.8, Math.min(0.8, tx));
+    const basket = spotX(pet, 'toy-basket');
+    if (basket != null && r < 0.55) {
+      brain.targetX = basket;
+    } else {
+      let tx = (r * 2 - 1) * 0.78;
+      if (Math.abs(tx - brain.x) < 0.24) tx = brain.x > 0 ? -0.55 : 0.55;
+      brain.targetX = Math.max(-0.8, Math.min(0.8, tx));
+    }
   } else if (id === 'sniff') {
     const side = r < 0.5 ? -1 : 1;
     brain.sniffSide = side < 0 ? 'left' : 'right';
     brain.facing = brain.sniffSide;
     brain.targetX = Math.max(-0.86, Math.min(0.86, brain.x + side * 0.3));
   } else if (id === 'nudge') {
-    brain.targetX = 0;
-  } else if (id === 'settle') {
-    brain.targetX = Math.max(-0.8, Math.min(0.8, restSpot(pet)));
+    const bowl = pet.care && pet.care.needs && pet.care.needs.hunger < 40 ? spotX(pet, 'bowl') : null;
+    brain.targetX = bowl != null ? bowl : 0;
+  } else if (id === 'watch') {
+    const seat = spotX(pet, 'window-seat');
+    brain.targetX = seat != null ? seat : brain.x;
+  } else if (id === 'settle' || id === 'doze') {
+    brain.targetX = Math.max(-1, Math.min(1, restSpot(pet)));
   } else {
     brain.targetX = brain.x;
   }
   return id;
+}
+
+/* send the pet to a placed spot for a while (to its bowl after a meal, to the
+   toy basket after a game) so the room is lived in, not just drawn */
+export function goToSpot(pet, itemId, ms = 9000) {
+  const spot = E.decorSpot(pet, itemId);
+  if (!spot) return false;
+  const brain = brainFor(pet);
+  const nowMs = Date.now();
+  brain.state = 'wander';
+  brain.since = nowMs;
+  brain.until = nowMs + ms;
+  brain.targetX = sceneXToBrain(spot.x);
+  brain.sniffSide = null;
+  return true;
 }
 
 /* Choose a first mannerism for a pet that has never had one in this session. */

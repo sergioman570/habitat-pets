@@ -18,8 +18,9 @@ import {
   homeScreen, storeScreen, contestsScreen, adventuresScreen, bookScreen,
   accountScreen, settingsScreen, signInScreen, petProfileScreen, crossingScreen,
   unlocksScreen, journalScreen, openExportSheet, openImportSheet, petAvatar, openTrainSheet, playCareBeat,
-  openWelcomeBack, playdatesScreen,
+  openWelcomeBack, playdatesScreen, decorateScreen,
 } from './screens.js';
+import * as B from './behaviour.js';
 
 /* ---------------------------------------------------------------- state */
 
@@ -336,6 +337,7 @@ function buildScreen() {
     case 'unlocks': return unlocksScreen(ctx);
     case 'journal': return journalScreen(ctx);
     case 'playdates': return playdatesScreen(ctx);
+    case 'decorate': return decorateScreen(ctx);
     case 'signin': return signInScreen(ctx);
     case 'more': return moreScreen(ctx);
     default: return homeScreen(ctx);
@@ -594,6 +596,7 @@ function showGameResult(result, gameId, toyId, pet) {
   try { doneBtn?.focus({ preventScroll: true }); } catch (e) {}
   doneBtn.addEventListener('click', () => {
     teardownGame();
+    B.goToSpot(pet, 'toy-basket');
     softRender();
     focusMain();
     playCareBeat('play', document.getElementById('main'));

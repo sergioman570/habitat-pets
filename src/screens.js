@@ -3,7 +3,7 @@
 
 import { icon } from './icons.js';
 import { petSVG, petHeadSVG, breedPortrait, mix } from './art.js';
-import { sceneSVG, playdateSceneSVG, clockPhase, spotArt } from './scenes.js';
+import { sceneSVG, playdateSceneSVG, furnishingCardSVG, clockPhase, spotArt } from './scenes.js';
 import { photoCardSVG, PHOTO_CARD } from './photo.js';
 import {
   esc, el, toast, petNotice, openSheet, closeSheet, confirmSheet, meterHTML, chip,
@@ -15,7 +15,7 @@ import {
   KINDS, BREEDS, breedById, breedsOf, PERSONALITIES, TRAITS, NEED_META, NEED_KEYS,
   STAGES, STAGE_ORDER, BOND_TIERS, bondTier, CONTEST_CLASSES,
   PROMOTION_NEED, PROMOTION_PAR, RANKS, UNLOCKS, TOYS,
-  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, PLAYDATE_LINES, pick,
+  ACCESSORIES, ADVENTURE_SPOTS, ADVENTURE_MOMENTS, WALK_ROUTES, SCENES, SEASONS, TRICKS, TRAINING_TELLS, SPEECH, GAMES, ROUTINE_MOMENTS, PLAYDATE_ACTS, PLAYDATE_LINES, FURNISHINGS, ROOM_SPOTS, pick,
 } from './roster.js';
 import * as E from './engine.js';
 import * as B from './behaviour.js';
@@ -104,7 +104,7 @@ export function homeScreen(ctx) {
     </div>` : ''}
     <div class="pet-hero">
       <div class="stage" id="stage" style="aspect-ratio:400/260">
-        ${sceneSVG(pet.home?.scene || 'home', phase, E.seasonState(pet).id)}
+        ${sceneSVG(pet.home?.scene || 'home', phase, E.seasonState(pet).id, E.decorList(pet))}
         <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" role="button" tabindex="0" aria-label="Pet ${esc(pet.name)}" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
              style="position:absolute;left:50%;bottom:2%;width:52%;z-index:2">
           <div class="pet-turn">
@@ -174,6 +174,7 @@ export function homeScreen(ctx) {
       <button class="btn btn--ghost btn--sm grow" data-act="lie">${icon('bed')} Lie</button>
       <button class="btn btn--ghost btn--sm grow" data-act="photo">${icon('camera')} Photo</button>
       <button class="btn btn--ghost btn--sm" data-act="scenes" aria-label="Scenes">${icon('leaf')} Scenes</button>
+      <button class="btn btn--ghost btn--sm" data-act="decorate" aria-label="Decorate the room">${icon('lamp')} Decorate</button>
     </div>
 
     ${routineCard(pet)}
@@ -497,7 +498,7 @@ export function openWelcomeBack(ctx, report) {
     sub: `${pet.name} \u00b7 ${report.duration}`,
     body: `
       <div class="stage" style="aspect-ratio:400/260;margin-bottom:12px">
-        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id)}
+        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id, E.decorList(pet))}
         <div style="position:absolute;left:50%;bottom:3%;width:44%;transform:translateX(-50%)">
           ${petSVG(breed, { stageId: pet.stage, mood: 'content', label: pet.name, sleeping: E.isAsleep(pet) })}
         </div>
@@ -603,6 +604,7 @@ function mountHome(root, ctx) {
     doPetting(root, ctx, { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.5 });
   });
   root.querySelector('[data-act="scenes"]')?.addEventListener('click', () => openScenePicker(ctx));
+  root.querySelector('[data-act="decorate"]')?.addEventListener('click', () => ctx.go('decorate'));
   root.querySelector('[data-act="read-adv"]')?.addEventListener('click', () => ctx.go('adventures'));
   root.querySelector('[data-act="walk"]')?.addEventListener('click', () => openWalk(ctx));
   root.querySelector('[data-act="lie"]')?.addEventListener('click', () => toggleLie(root, ctx));
@@ -858,6 +860,7 @@ async function takePhoto(ctx) {
       facing: brain.facing || 'front',
       dateLabel: photoDateLabel(Date.now()),
       season: E.seasonState(pet).id,
+      decor: E.decorList(pet),
     };
     cameraFlash();
     sfx('shutter');
@@ -1149,6 +1152,7 @@ function openFeedSheet(ctx, root) {
       body.querySelectorAll('[data-food]').forEach((b) => {
         b.addEventListener('click', () => {
           const res = E.careFeed(pet, b.dataset.food);
+          B.goToSpot(pet, 'bowl');
           sfx('feed');
           haptic('light');
           petNotice(pet, pick(SPEECH.feed));
@@ -1319,7 +1323,7 @@ function startTrainingCourse(ctx, trickId) {
       </div>
     </div>
     <div class="course-stage" id="course-stage" data-tell="none">
-      ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id)}
+      ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id, E.decorList(pet))}
       <div class="course-mat" id="course-mat"></div>
       <div class="course-pet" id="course-pet"></div>
       <div class="course-tell" id="course-tell" aria-live="polite"></div>
@@ -3544,6 +3548,7 @@ const RECORD_SHAPE = `{
   "tricks": { "sit": 2 },
   "training": { "sit": { "progress": 0, "sessions": 0, "best": 0 } },
   "unlocks": ["toy-ball"], "accessory": null,
+  "decor": [ { "item": "bed" | "bowl" | "toy-basket" | "plant" | "window-seat", "spot": "left" | "window" | "rug" | "right" | "table" | "sill" } ],
   "contest": { "obedience": { "rank": 0, "xp": 0, "entries": 0, "best": 0, "wins": 0, "qualifying": 0 } },
   "adventure": null | { "id", "spotId", "startedAt", "minutes", "createdAt", "moments", "step", "picks" },
   "adventuresDone": 0,
@@ -3850,6 +3855,214 @@ function mountNoPet(root, ctx) {
   });
 }
 
+/* ---------------------------------------------------------------- ROOM DECORATOR */
+
+/* A full-screen decorator: the room takes the top of the screen, the unlocked
+   furnishings sit on the shelf strip along the bottom, and placements save
+   into the pet's record so the room, the pet's habits and photographs all use
+   the layout. */
+export function decorateScreen(ctx) {
+  const { pet } = ctx;
+  if (!pet) return needPet(ctx, 'to decorate for');
+  const phase = phaseFor(pet);
+  const season = E.seasonState(pet).id;
+  const breed = breedById(pet.breed);
+  const saved = E.decorList(pet);
+  const shelf = E.unlockedFurnishings(pet);
+
+  return {
+    title: 'Decorate the room',
+    sub: `${pet.name}'s room`,
+    html: `
+      <div class="decor-screen" id="decor-screen" role="dialog" aria-modal="true" aria-label="Decorate ${esc(pet.name)}'s room">
+        <header class="decor-top">
+          <div class="grow" style="min-width:0">
+            <div class="decor-top__title">Decorate the room</div>
+            <div class="decor-top__sub">${esc(pet.name)}'s room &middot; tap a piece, then a glowing spot</div>
+          </div>
+          <div class="row" style="gap:6px;flex:none">
+            <button class="btn btn--sm btn--sage" id="decor-save" type="button">${icon('check')} Save</button>
+            <button class="btn btn--sm btn--ghost" id="decor-back" type="button">${icon('back')} Back</button>
+          </div>
+        </header>
+        <div class="decor-stage-wrap" id="decor-stage-wrap">
+          <div class="decor-canvas" id="decor-canvas">
+            <div class="decor-scene" id="decor-scene">${sceneSVG('home', phase, season, saved)}</div>
+            <div class="decor-pet" id="decor-pet" aria-hidden="true">${petSVG(breed, { stageId: pet.stage, mood: 'content', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null, label: pet.name })}</div>
+            <div class="decor-spots" id="decor-spots">
+              ${ROOM_SPOTS.map((s) => `<button class="decor-spot" type="button" data-spot="${s.id}" data-kind="${s.kind}" tabindex="-1" aria-label="${esc(s.label)} spot"><span class="decor-spot__dot" aria-hidden="true"></span></button>`).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="decor-shelf">
+          <div class="decor-shelf__head">
+            <span class="decor-shelf__title">Furnishings</span>
+            <span class="tiny faint">for ${esc(pet.name)}'s room</span>
+          </div>
+          <div class="decor-shelf__strip" id="decor-shelf" role="group" aria-label="Furnishings">
+            ${shelf.map((f) => `<button class="decor-card" type="button" data-item="${f.id}" aria-pressed="false">
+              <span class="decor-card__art" aria-hidden="true">${furnishingCardSVG(f.id)}</span>
+              <span class="decor-card__n">${esc(f.name)}</span>
+              <span class="decor-card__tag" hidden>in room</span>
+            </button>`).join('')}
+          </div>
+          <div class="tiny faint decor-shelf__note" id="decor-note" role="status" aria-live="polite">Tap a piece to select it. Tap a placed piece to pick it up and move it.</div>
+        </div>
+      </div>
+    `,
+    mount: (root) => {
+      const screenEl = root.querySelector('#decor-screen');
+      if (!screenEl) return;
+      const stageWrap = root.querySelector('#decor-stage-wrap');
+      const canvas = root.querySelector('#decor-canvas');
+      const sceneEl = root.querySelector('#decor-scene');
+      const petEl = root.querySelector('#decor-pet');
+      const noteEl = root.querySelector('#decor-note');
+      const draft = {};
+      saved.forEach((p) => { draft[p.item] = p.spot; });
+      let selected = null;
+
+      const spotById = (id) => ROOM_SPOTS.find((s) => s.id === id) || null;
+      const itemById = (id) => FURNISHINGS.find((f) => f.id === id) || null;
+      const layoutArray = () => Object.keys(draft).filter((k) => draft[k]).map((item) => ({ item, spot: draft[item] }));
+
+      const fitCanvas = () => {
+        if (!document.body.contains(canvas)) return;
+        const box = stageWrap ? stageWrap.getBoundingClientRect() : null;
+        if (!box || !box.width || !box.height) return;
+        const scale = Math.max(box.width / 400, box.height / 260);
+        const w = 400 * scale;
+        const h = 260 * scale;
+        canvas.style.width = `${Math.round(w)}px`;
+        canvas.style.height = `${Math.round(h)}px`;
+        canvas.style.left = `${Math.round((box.width - w) / 2)}px`;
+        canvas.style.top = `${Math.round((box.height - h) / 2)}px`;
+      };
+
+      const placeSpots = () => {
+        root.querySelectorAll('.decor-spot').forEach((b) => {
+          const s = spotById(b.dataset.spot);
+          if (!s) return;
+          b.style.left = `${(s.x / 400) * 100}%`;
+          b.style.top = `${(s.y / 260) * 100}%`;
+        });
+      };
+
+      const sync = () => {
+        sceneEl.innerHTML = sceneSVG('home', phase, season, layoutArray());
+        const selItem = selected ? itemById(selected) : null;
+        root.querySelectorAll('.decor-spot').forEach((b) => {
+          const s = spotById(b.dataset.spot);
+          const occupant = Object.keys(draft).find((k) => draft[k] === b.dataset.spot) || null;
+          const can = !!(selItem && s && selItem.kinds.includes(s.kind));
+          b.classList.toggle('is-can', can);
+          b.classList.toggle('is-occupied', !!occupant);
+          b.tabIndex = (can || occupant) ? 0 : -1;
+          const label = occupant
+            ? `${s.label}: ${(itemById(occupant) || {}).name || occupant}`
+            : `${s.label} spot`;
+          b.setAttribute('aria-label', label);
+        });
+        root.querySelectorAll('.decor-card').forEach((c) => {
+          const on = c.dataset.item === selected;
+          c.classList.toggle('is-sel', on);
+          c.setAttribute('aria-pressed', on ? 'true' : 'false');
+          const placed = !!draft[c.dataset.item];
+          c.classList.toggle('is-placed', placed);
+          const tag = c.querySelector('.decor-card__tag');
+          if (tag) tag.hidden = !placed;
+        });
+        if (petEl) {
+          const bedSpot = draft.bed ? spotById(draft.bed) : null;
+          const px = bedSpot ? Math.max(112, Math.min(288, bedSpot.x)) : 200;
+          petEl.style.left = `${(px / 400) * 100}%`;
+          petEl.classList.toggle('is-settled', !!bedSpot);
+        }
+        if (noteEl) {
+          if (!selected) {
+            noteEl.textContent = 'Tap a piece to select it. Tap a placed piece to pick it up and move it.';
+          } else {
+            const item = itemById(selected);
+            const tableOk = !!(item && item.kinds.includes('table'));
+            noteEl.textContent = `${item ? item.name : 'Piece'} selected. Tap a glowing ${tableOk ? 'floor or table' : 'floor'} spot to place it.`;
+          }
+        }
+      };
+
+      root.querySelectorAll('.decor-card').forEach((c) => c.addEventListener('click', () => {
+        const id = c.dataset.item;
+        selected = selected === id ? null : id;
+        sfx('tap');
+        haptic('soft');
+        sync();
+      }));
+
+      root.querySelectorAll('.decor-spot').forEach((b) => b.addEventListener('click', () => {
+        const spot = spotById(b.dataset.spot);
+        if (!spot) return;
+        if (selected) {
+          const item = itemById(selected);
+          if (!item || !item.kinds.includes(spot.kind)) return;
+          Object.keys(draft).forEach((k) => {
+            if (draft[k] === spot.id && k !== selected) delete draft[k];
+          });
+          draft[selected] = spot.id;
+          const name = item.name;
+          selected = null;
+          sfx('tap');
+          haptic('light');
+          sync();
+          if (noteEl) noteEl.textContent = `${name} placed on the ${spot.label.toLowerCase()}. Tap another piece or Save.`;
+          return;
+        }
+        const occupant = Object.keys(draft).find((k) => draft[k] === spot.id);
+        if (!occupant) return;
+        delete draft[occupant];
+        selected = occupant;
+        sfx('tap');
+        haptic('soft');
+        sync();
+        if (noteEl) noteEl.textContent = `${(itemById(occupant) || {}).name || 'Piece'} picked up. Tap a glowing spot to place it.`;
+      }));
+
+      root.querySelector('#decor-save')?.addEventListener('click', () => {
+        E.setDecor(pet, layoutArray());
+        ctx.save();
+        sfx('happy');
+        haptic('success');
+        toast(`Room saved for ${esc(pet.name)}.`, { kind: 'good' });
+        ctx.go('home');
+      });
+      root.querySelector('#decor-back')?.addEventListener('click', () => {
+        sfx('page');
+        ctx.go('home');
+      });
+
+      placeSpots();
+      sync();
+      fitCanvas();
+      requestAnimationFrame(fitCanvas);
+      const onResize = () => fitCanvas();
+      window.addEventListener('resize', onResize);
+
+      let untrap = null;
+      try {
+        untrap = trapFocus(screenEl, {
+          onEscape: () => root.querySelector('#decor-back')?.click(),
+          initial: root.querySelector('.decor-card'),
+        });
+      } catch (e) {}
+      const watch = setInterval(() => {
+        if (!document.body.contains(canvas)) {
+          window.removeEventListener('resize', onResize);
+          if (untrap) { try { untrap(); } catch (e) {} untrap = null; }
+          clearInterval(watch);
+        }
+      }, 900);
+    },
+  };
+}
+
 /* ---------------------------------------------------------------- SCENE PICKER */
 
 export function openScenePicker(ctx) {
@@ -3862,7 +4075,7 @@ export function openScenePicker(ctx) {
     sub: 'Where they spend their days.',
     body: `<div class="stack">
       ${avail.map((s) => `<button class="listrow" data-scene="${s.id}" style="${pet.home?.scene === s.id ? 'border-color:var(--clay)' : ''}">
-        <div class="listrow__ic" style="padding:0;overflow:hidden;width:52px;height:36px;border-radius:8px">${sceneSVG(s.id, phaseFor(pet), E.seasonState(pet).id)}</div>
+        <div class="listrow__ic" style="padding:0;overflow:hidden;width:52px;height:36px;border-radius:8px">${sceneSVG(s.id, phaseFor(pet), E.seasonState(pet).id, s.id === 'home' ? E.decorList(pet) : null)}</div>
         <div class="grow"><div class="listrow__t">${esc(s.name)}</div><div class="listrow__s">${esc(s.blurb)}</div></div>
         ${pet.home?.scene === s.id ? chip('Here', 'sage') : icon('chev', 'listrow__chev')}
       </button>`).join('')}

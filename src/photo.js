@@ -31,7 +31,7 @@ export function photoCardSVG(breed, pet, opts = {}) {
   const dateLabel = opts.dateLabel || '';
   const sceneName = opts.sceneName || 'the room';
 
-  const sceneInner = innerMarkup(sceneSVG(sceneId, phase, opts.season));
+  const sceneInner = innerMarkup(sceneSVG(sceneId, phase, opts.season, opts.decor));
   const petInner = innerMarkup(petSVG(breed, {
     stageId: pet.stage,
     mood: opts.mood || 'content',
