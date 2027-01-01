@@ -1988,10 +1988,20 @@ function ribbonRow(r) {
   const col = colors[Math.min(2, r.place - 1)] || '#9aa3a9';
   return `<div class="ribbon">
     <svg class="ribbon__medal" viewBox="0 0 40 40" aria-hidden="true">
-      <path d="M12 3h16l-5 13H17Z" fill="${cls.tint}" opacity="0.8"/>
-      <circle cx="20" cy="26" r="11" fill="${col}"/>
-      <circle cx="20" cy="26" r="8.4" fill="${mix(col, '#ffffff', 0.32)}"/>
-      <text x="20" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="#4a3a1a">${r.place}</text>
+      <path d="M11 2h7.4l-2.6 15.4H8.8Z" fill="${cls.tint}"/>
+      <path d="M21.6 2H29l2.2 15.4h-7Z" fill="${mix(cls.tint, '#3a3228', 0.28)}"/>
+      <path d="M12.6 2h4.6l-2.4 13.6h-4.4Z" fill="#fffaf1" opacity="0.28"/>
+      <path d="M23.2 2h3.2l1.6 13.6h-3Z" fill="#fffaf1" opacity="0.18"/>
+      <circle cx="20" cy="26.4" r="12" fill="${mix(col, '#3a3228', 0.42)}"/>
+      <circle cx="20" cy="25.4" r="11.2" fill="${col}"/>
+      <circle cx="20" cy="25.4" r="8.9" fill="${mix(col, '#fffaf1', 0.55)}"/>
+      <circle cx="20" cy="25.4" r="7.2" fill="${col}"/>
+      <path d="M11.6 23.4a8.9 8.9 0 0 1 6-6.4" stroke="#ffffff" stroke-width="1.4" opacity="0.5" fill="none" stroke-linecap="round"/>
+      <g fill="#fffaf1" opacity="0.75">
+        <circle cx="20" cy="16.6" r="0.9"/><circle cx="28.2" cy="25.4" r="0.9"/>
+        <circle cx="20" cy="34.2" r="0.9"/><circle cx="11.8" cy="25.4" r="0.9"/>
+      </g>
+      <text x="20" y="29.4" text-anchor="middle" font-size="11" font-weight="700" fill="#fffaf1" font-family="Georgia, serif">${r.place}</text>
     </svg>
     <div>
       <div class="ribbon__t">${esc(r.className)} \u2014 ${ordSuffix(r.place)}</div>
