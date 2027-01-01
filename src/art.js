@@ -357,8 +357,10 @@ function headGroup(breed, coat, opts = {}) {
   const eyeY = -3;
   const isMonkey = kind === 'monkey';
   const isCat = kind === 'cat';
+  const fluffy = build.ear === 'floppy' || build.ear === 'tufted' || build.tail === 'fluff' || isCat;
 
   const muzzleFill = isMonkey ? mix(coat.belly, '#e8c4a4', 0.35) : lighten(coat.belly, 0.12);
+  const muzzleY = 10 + my * 0.32;
 
   /* Pale coats would vanish on a pale background, so every skull gets a
      definite silhouette line. Dark coats get a light rim instead, so they
@@ -379,36 +381,48 @@ function headGroup(breed, coat, opts = {}) {
   return `
   <defs>
     <clipPath id="${headClip}"><ellipse cx="0" cy="0" rx="40" ry="38.5"/></clipPath>
-    ${linGrad(headGrad, [[0, lighten(coat.base, 0.26)], [0.55, coat.base], [1, darken(coat.base, 0.16)]], { x1: 0.18, y1: 0, x2: 0.82, y2: 1 })}
-    ${linGrad(muzzleGrad, [[0, lighten(muzzleFill, 0.18)], [1, muzzleFill]], { x1: 0.3, y1: 0, x2: 0.7, y2: 1 })}
-    ${radGrad(eyeGrad, [[0, lighten(coat.eye, 0.34)], [0.7, coat.eye], [1, darken(coat.eye, 0.2)]], { cx: 0.42, cy: 0.36, r: 0.72 })}
+    ${linGrad(headGrad, [[0, lighten(coat.base, 0.28)], [0.5, coat.base], [1, darken(coat.base, 0.2)]], { x1: 0.18, y1: 0, x2: 0.82, y2: 1 })}
+    ${linGrad(muzzleGrad, [[0, lighten(muzzleFill, 0.22)], [1, darken(muzzleFill, 0.06)]], { x1: 0.3, y1: 0, x2: 0.7, y2: 1 })}
+    ${radGrad(eyeGrad, [[0, lighten(coat.eye, 0.36)], [0.6, coat.eye], [1, darken(coat.eye, 0.24)]], { cx: 0.42, cy: 0.36, r: 0.72 })}
   </defs>
   ${earsFor(build, coat, { scale: opts.earScale || 1 })}
   ${isMonkey ? `<ellipse cx="0" cy="2" rx="36" ry="34" fill="${mix(coat.base, coat.belly, 0.7)}"/>` : ''}
   <ellipse cx="0" cy="0" rx="40" ry="38.5" fill="url(#${headGrad})" stroke="${outline}" stroke-width="${outlineW}"/>
   ${headMarkings(marks, coat, headClip)}
-  <!-- soft top light -->
-  <ellipse cx="-11" cy="-20" rx="20" ry="12" fill="#ffffff" opacity="0.08"/>
+  <!-- soft modelling: light from above, shadow underneath -->
+  <g clip-path="url(#${headClip})">
+    <ellipse cx="-22" cy="-14" rx="17" ry="21" fill="#ffffff" opacity="0.12"/>
+    <ellipse cx="0" cy="30" rx="34" ry="16" fill="${darken(coat.base, 0.4)}" opacity="0.12"/>
+    <path d="M -22 -30 q 22 -12 44 2" stroke="${lighten(coat.base, 0.55)}" stroke-width="7" fill="none" opacity="0.14"/>
+    <path d="M -34 4 q 6 16 20 22" stroke="${darken(coat.base, 0.35)}" stroke-width="8" fill="none" opacity="0.08"/>
+  </g>
   <!-- ears that sit in front of the skull -->
   ${build.ear === 'floppy' || build.ear === 'round' ? earsFor(build, coat, { front: true, scale: opts.earScale || 1 }) : ''}
-  <!-- muzzle -->
-  <ellipse cx="0" cy="${10 + my * 0.32}" rx="${mx}" ry="${my}" fill="url(#${muzzleGrad})" opacity="0.97"/>
+  <!-- muzzle, with a bridge shadow and a soft chin -->
+  <ellipse cx="0" cy="${muzzleY}" rx="${mx}" ry="${my}" fill="url(#${muzzleGrad})" opacity="0.98"/>
+  <path d="M ${-mx * 0.55} ${muzzleY - my * 0.7} q ${mx * 0.55} ${-my * 0.42} ${mx * 1.1} 0"
+    stroke="${darken(muzzleFill, 0.22)}" stroke-width="1.2" fill="none" opacity="0.32"/>
+  <ellipse cx="0" cy="${muzzleY + my * 0.78}" rx="${mx * 0.42}" ry="${my * 0.2}" fill="${lighten(coat.belly, 0.3)}" opacity="0.55"/>
   <!-- cheeks -->
   <ellipse cx="-24" cy="10" rx="10" ry="7" fill="${lighten(coat.base, 0.16)}" opacity="0.4"/>
   <ellipse cx="24" cy="10" rx="10" ry="7" fill="${lighten(coat.base, 0.16)}" opacity="0.4"/>
   <ellipse cx="-25" cy="14" rx="6" ry="4" fill="#e8a0a0" opacity="0.22"/>
   <ellipse cx="25" cy="14" rx="6" ry="4" fill="#e8a0a0" opacity="0.22"/>
+  ${fluffy ? `<path d="M -37 2 l -7 3 l 6 4 l -6 4" stroke="${lighten(coat.base, 0.24)}" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.45"/>
+    <path d="M 37 2 l 7 3 l -6 4 l 6 4" stroke="${lighten(coat.base, 0.24)}" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.45"/>` : ''}
   <!-- eyes -->
   ${eyeShape(-eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kind, gid: eyeGrad })}
   ${eyeShape(eyeX, eyeY, eyeR, coat.eye, { style: eyeStyle, kind, gid: eyeGrad })}
+  ${eyeStyle === 'open' || eyeStyle === 'sad' ? `<path d="M ${-eyeX - 8.4} ${eyeY - 7.2} q 8.4 -3.4 16.8 0" stroke="${dark}" stroke-width="1.5" fill="none" opacity="0.16"/>
+    <path d="M ${eyeX - 8.4} ${eyeY - 7.2} q 8.4 -3.4 16.8 0" stroke="${dark}" stroke-width="1.5" fill="none" opacity="0.16"/>` : ''}
   ${brows ? `<path d="M ${-eyeX - 7} ${eyeY - 15} Q ${-eyeX} ${eyeY - 19} ${-eyeX + 7} ${eyeY - 15}"
       stroke="${dark}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.45"/>
     <path d="M ${eyeX - 7} ${eyeY - 15} Q ${eyeX} ${eyeY - 19} ${eyeX + 7} ${eyeY - 15}"
       stroke="${dark}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.45"/>` : ''}
   <!-- nose + mouth -->
-  ${noseShape(0, 10 + my * 0.32 - my * 0.34, isCat ? 4.4 : 5.4, coat.nose)}
-  ${mouthShape(0, 10 + my * 0.32 + my * 0.1, Math.min(9, mx * 0.5), mouthStyle, dark)}
-  ${isCat ? whiskers(mx, 10 + my * 0.32, darken(coat.base, 0.45)) : ''}
+  ${noseShape(0, muzzleY - my * 0.34, isCat ? 4.4 : 5.4, coat.nose)}
+  ${mouthShape(0, muzzleY + my * 0.1, Math.min(9, mx * 0.5), mouthStyle, dark)}
+  ${isCat ? whiskers(mx, muzzleY, darken(coat.base, 0.45)) : ''}
   ${isMonkey ? `<path d="M ${-mx - 2} ${8 + my * 0.32} q ${mx + 2} ${-my * 0.5} ${(mx + 2) * 2} 0"
       stroke="${darken(coat.belly, 0.16)}" stroke-width="1.5" fill="none" opacity="0.35"/>` : ''}
   ${accessorySVG(opts.accessory === 'flower' ? 'flower' : null, coat, { cx: 0, neckY: 30 })}`;
@@ -484,6 +498,7 @@ export function petSVG(breed, opts = {}) {
   const SID = nid();
   const bodyClip = `${SID}b`;
   const acc = opts.accessory || null;
+  const fluffy = build.tail === 'fluff' || build.ear === 'floppy' || build.ear === 'tufted';
 
   const cx = GEO.cx;
   const ground = GEO.ground;
@@ -523,31 +538,59 @@ export function petSVG(breed, opts = {}) {
   return `<svg class="pet-svg" viewBox="0 0 200 200" role="img" aria-label="${escAttr(opts.label || breed.name || 'A pet')}" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <radialGradient id="${shadowGrad}" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#4b3b28" stop-opacity="0.28"/>
+      <stop offset="0%" stop-color="#4b3b28" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#4b3b28" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#4b3b28" stop-opacity="0"/>
     </radialGradient>
-    ${linGrad(bodyGrad, [[0, lighten(coat.base, 0.2)], [0.6, coat.base], [1, darken(coat.base, 0.16)]], { x1: 0.2, y1: 0, x2: 0.8, y2: 1 })}
-    ${linGrad(bellyGrad, [[0, lighten(coat.belly, 0.16)], [1, coat.belly]], { x1: 0.3, y1: 0, x2: 0.7, y2: 1 })}
+    ${linGrad(bodyGrad, [[0, lighten(coat.base, 0.24)], [0.5, coat.base], [1, darken(coat.base, 0.2)]], { x1: 0.2, y1: 0, x2: 0.8, y2: 1 })}
+    ${linGrad(bellyGrad, [[0, lighten(coat.belly, 0.2)], [1, darken(coat.belly, 0.04)]], { x1: 0.3, y1: 0, x2: 0.7, y2: 1 })}
+    ${linGrad(`${SID}lg`, [[0, lighten(coat.base, 0.14)], [1, darken(coat.base, 0.18)]], { x1: 0.1, y1: 0, x2: 0.9, y2: 1 })}
     <clipPath id="${bodyClip}"><path d="${bodyPath}"/></clipPath>
   </defs>
   <g transform="translate(${cx} ${ground}) scale(${st.s * (build.size || 1)}) translate(${-cx} ${-ground})">
-    <ellipse cx="${cx}" cy="${ground + 1}" rx="${halfW * 1.34}" ry="9.5" fill="url(#${shadowGrad})"/>
+    <ellipse cx="${cx}" cy="${ground + 3}" rx="${halfW * 1.5}" ry="10.5" fill="url(#${shadowGrad})"/>
+    <ellipse cx="${cx}" cy="${ground}" rx="${halfW * 0.94}" ry="5.6" fill="#3a2a1a" opacity="0.22"/>
     ${tailFor(build, coat)}
     <g class="pet-body">
       <g class="breathe">
-        <!-- rear haunch -->
-        <ellipse cx="${cx + halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}" stroke="${bodyOutline}" stroke-width="1"/>
-        <ellipse cx="${cx - halfW * 0.66}" cy="${bottom - 16}" rx="17" ry="15" fill="${darken(coat.base, 0.05)}" stroke="${bodyOutline}" stroke-width="1"/>
+        <!-- rear haunches, set behind the body -->
+        <ellipse cx="${cx + halfW * 0.66}" cy="${bottom - 14}" rx="18.5" ry="16" fill="${darken(coat.base, 0.08)}" stroke="${bodyOutline}" stroke-width="1"/>
+        <ellipse cx="${cx - halfW * 0.66}" cy="${bottom - 14}" rx="18.5" ry="16" fill="${darken(coat.base, 0.08)}" stroke="${bodyOutline}" stroke-width="1"/>
+        <ellipse cx="${cx + halfW * 0.6}" cy="${bottom - 20}" rx="10" ry="7" fill="${lighten(coat.base, 0.18)}" opacity="0.35"/>
+        <ellipse cx="${cx - halfW * 0.6}" cy="${bottom - 20}" rx="10" ry="7" fill="${lighten(coat.base, 0.18)}" opacity="0.35"/>
         <!-- body -->
         <path d="${bodyPath}" fill="url(#${bodyGrad})" stroke="${bodyOutline}" stroke-width="1.4"/>
         ${bodyMarkings(marks, coat, bodyClip, geo)}
-        <!-- chest -->
-        <ellipse cx="${cx}" cy="${top + 30}" rx="19" ry="23" fill="url(#${bellyGrad})" opacity="0.95"/>
+        <!-- modelling inside the silhouette: rim light, belly shade, fur grain -->
+        <g clip-path="url(#${bodyClip})">
+          <ellipse cx="${cx - halfW + 5}" cy="${top + 30}" rx="11" ry="32" fill="${lighten(coat.base, 0.4)}" opacity="0.2"/>
+          <ellipse cx="${cx + halfW - 4}" cy="${top + 34}" rx="9" ry="30" fill="${darken(coat.base, 0.4)}" opacity="0.1"/>
+          <ellipse cx="${cx}" cy="${bottom - 2}" rx="${halfW}" ry="15" fill="${darken(coat.base, 0.45)}" opacity="0.12"/>
+          <g stroke="${darken(coat.base, 0.34)}" stroke-width="0.8" opacity="0.14" fill="none">
+            <path d="M ${cx - 20} ${top + 40} q 4 8 2 16"/>
+            <path d="M ${cx - 12} ${top + 44} q 3 9 1 14"/>
+            <path d="M ${cx + 20} ${top + 42} q -4 8 -2 15"/>
+          </g>
+        </g>
+        <!-- chest bib with a soft fur edge -->
+        <ellipse cx="${cx}" cy="${top + 28}" rx="19.5" ry="24" fill="url(#${bellyGrad})" opacity="0.96"/>
+        <ellipse cx="${cx}" cy="${top + 20}" rx="13" ry="13" fill="#ffffff" opacity="0.14"/>
+        <path d="M ${cx - 16} ${top + 36} q 3 8 6 3 q 2 7 5 1 q 3 6 5 0 q 3 6 5 -1 q 2 5 5 -3"
+          stroke="${lighten(coat.belly, 0.16)}" stroke-width="2" fill="none" opacity="0.45"/>
         <!-- front legs -->
-        <rect x="${cx - 19}" y="${top + 34}" width="${13}" height="${bottom - top - 30}" rx="6.5" fill="${coat.base}" stroke="${darken(coat.base, 0.12)}" stroke-width="1"/>
-        <rect x="${cx + 6}" y="${top + 34}" width="13" height="${bottom - top - 30}" rx="6.5" fill="${coat.base}" stroke="${darken(coat.base, 0.12)}" stroke-width="1"/>
-        <ellipse cx="${cx - 12.5}" cy="${bottom - 3}" rx="8.5" ry="4.6" fill="${lighten(coat.belly, 0.1)}"/>
-        <ellipse cx="${cx + 12.5}" cy="${bottom - 3}" rx="8.5" ry="4.6" fill="${lighten(coat.belly, 0.1)}"/>
+        <rect x="${cx - 19}" y="${top + 34}" width="${13}" height="${bottom - top - 30}" rx="6.5" fill="url(#${SID}lg)" stroke="${darken(coat.base, 0.14)}" stroke-width="1"/>
+        <rect x="${cx + 6}" y="${top + 34}" width="13" height="${bottom - top - 30}" rx="6.5" fill="url(#${SID}lg)" stroke="${darken(coat.base, 0.14)}" stroke-width="1"/>
+        <path d="M ${cx - 16.5} ${top + 42} v ${bottom - top - 52} M ${cx + 8.5} ${top + 42} v ${bottom - top - 52}"
+          stroke="${lighten(coat.base, 0.32)}" stroke-width="1.6" opacity="0.3"/>
+        <!-- paws, with toes -->
+        <ellipse cx="${cx - 12.5}" cy="${bottom - 2}" rx="9.4" ry="5.2" fill="${lighten(coat.belly, 0.14)}"/>
+        <ellipse cx="${cx + 12.5}" cy="${bottom - 2}" rx="9.4" ry="5.2" fill="${lighten(coat.belly, 0.14)}"/>
+        <path d="M ${cx - 16.4} ${bottom - 3} v 3.6 M ${cx - 12.5} ${bottom - 4.4} v 4.8 M ${cx - 8.8} ${bottom - 3} v 3.6
+          M ${cx + 8.8} ${bottom - 3} v 3.6 M ${cx + 12.5} ${bottom - 4.4} v 4.8 M ${cx + 16.4} ${bottom - 3} v 3.6"
+          stroke="${darken(coat.base, 0.24)}" stroke-width="0.9" opacity="0.28" stroke-linecap="round"/>
+        ${fluffy ? `<path d="M ${cx - halfW - 1} ${top + 22} l -6 -3 l 3 7 l -7 3" stroke="${darken(coat.base, 0.3)}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity="0.26"/>
+        <path d="M ${cx + halfW + 1} ${top + 26} l 6 -3 l -3 7 l 7 3" stroke="${darken(coat.base, 0.3)}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity="0.26"/>` : ''}
+        <ellipse cx="${cx}" cy="${top + 4}" rx="24" ry="9" fill="${darken(coat.base, 0.4)}" opacity="0.18"/>
         ${scruffTufts}
         ${dirtSpots}
       </g>

@@ -2311,7 +2311,6 @@ function walkSceneSVG(phase) {
   const skyBot = night ? '#4a5a72' : dusk ? '#f3d8b8' : dawn ? '#f9ead6' : '#e9eddb';
   const wall = night ? '#3b4058' : dusk ? '#b58b7a' : dawn ? '#c9b8a4' : '#e6d8be';
   const roof = night ? '#2a2f44' : dusk ? '#8a5f52' : '#a3764a';
-  const ground = night ? '#4a4b58' : '#c9bfa6';
   const grass = night ? '#3d5a44' : '#9fbe7c';
   const winCol = night ? '#f5d98a' : dusk ? '#ffe0a8' : '#cfe3ec';
   let stars = '';
@@ -2328,44 +2327,114 @@ function walkSceneSVG(phase) {
       <linearGradient id="walkSky" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${skyTop}"/><stop offset="100%" stop-color="${skyBot}"/>
       </linearGradient>
+      <linearGradient id="walkRoad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${night ? '#565868' : '#d6ccb4'}"/><stop offset="100%" stop-color="${night ? '#3c3d4a' : '#b9ae94'}"/>
+      </linearGradient>
+      <radialGradient id="walkSun" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${night ? '#cfe0f2' : dusk ? '#ffcf9c' : '#fff0c6'}" stop-opacity="0.5"/>
+        <stop offset="100%" stop-color="${night ? '#cfe0f2' : '#fff0c6'}" stop-opacity="0"/>
+      </radialGradient>
     </defs>
     <rect width="400" height="240" fill="url(#walkSky)"/>
     ${stars}
+    <circle cx="336" cy="${night ? 42 : dusk ? 150 : 52}" r="62" fill="url(#walkSun)"/>
     ${sun}
-    <!-- houses along the way -->
+    <!-- the street: four houses, warm windows, a bit of trim -->
     <g>
+      <!-- house one -->
       <rect x="0" y="112" width="70" height="70" fill="${wall}"/>
+      <g stroke="${night ? '#33384a' : 'rgba(90,70,44,0.18)'}" stroke-width="1">
+        <path d="M0 126h70M0 144h70M0 162h70"/>
+      </g>
       <path d="M-6 112 35 84 76 112Z" fill="${roof}"/>
-      <rect x="18" y="128" width="16" height="18" rx="2" fill="${winCol}" opacity="0.85"/>
+      <path d="M-6 112 35 84 76 112" stroke="${night ? '#202536' : '#7d5732'}" stroke-width="2" fill="none"/>
+      <path d="M4 104 35 84 66 104Z" fill="#ffffff" opacity="0.08"/>
+      <rect x="52" y="86" width="10" height="18" fill="${roof}"/>
+      <path d="M56 86 q -4 -8 2 -11 q 6 -3 1 -8" stroke="${night ? '#8f96a8' : '#e8e2d4'}" stroke-width="2.4" fill="none" opacity="0.7"/>
+      <rect x="16" y="128" width="18" height="20" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M25 128v20M16 138h18" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.6"/>
+      <rect x="18" y="130" width="6" height="7" fill="#ffffff" opacity="0.32"/>
+      <rect x="44" y="140" width="16" height="32" rx="2" fill="${night ? '#2c3044' : '#8b6242'}"/>
+      <circle cx="56" cy="158" r="1.6" fill="${night ? '#ffe6a8' : '#f0d9a8'}"/>
+      <!-- house two -->
       <rect x="74" y="126" width="84" height="56" fill="${wall}"/>
+      <g stroke="${night ? '#33384a' : 'rgba(90,70,44,0.18)'}" stroke-width="1">
+        <path d="M74 140h84M74 156h84M74 172h84"/>
+      </g>
       <path d="M68 126 116 96 164 126Z" fill="${roof}"/>
-      <rect x="94" y="140" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
-      <rect x="122" y="140" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <path d="M68 126 116 96 164 126" stroke="${night ? '#202536' : '#7d5732'}" stroke-width="2" fill="none"/>
+      <rect x="92" y="140" width="16" height="16" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M100 140v16M92 148h16" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.4"/>
+      <rect x="120" y="140" width="16" height="16" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M128 140v16M120 148h16" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.4"/>
+      <rect x="134" y="158" width="18" height="24" rx="2" fill="${night ? '#2c3044' : '#8b6242'}"/>
+      <!-- house three -->
       <rect x="176" y="118" width="78" height="64" fill="${wall}"/>
+      <g stroke="${night ? '#33384a' : 'rgba(90,70,44,0.18)'}" stroke-width="1">
+        <path d="M176 134h78M176 150h78M176 166h78"/>
+      </g>
       <path d="M170 118 215 88 260 118Z" fill="${roof}"/>
-      <rect x="196" y="134" width="16" height="18" rx="2" fill="${winCol}" opacity="0.85"/>
+      <path d="M170 118 215 88 260 118" stroke="${night ? '#202536' : '#7d5732'}" stroke-width="2" fill="none"/>
+      <path d="M182 111 215 88 248 111Z" fill="#ffffff" opacity="0.07"/>
+      <rect x="196" y="134" width="18" height="20" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M205 134v20M196 144h18" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.6"/>
+      <rect x="198" y="136" width="5" height="6" fill="#ffffff" opacity="0.3"/>
+      <rect x="238" y="150" width="12" height="32" rx="2" fill="${night ? '#2c3044' : '#8b6242'}"/>
+      <!-- house four -->
       <rect x="268" y="130" width="90" height="52" fill="${wall}"/>
+      <g stroke="${night ? '#33384a' : 'rgba(90,70,44,0.18)'}" stroke-width="1">
+        <path d="M268 144h90M268 160h90M268 176h90"/>
+      </g>
       <path d="M262 130 313 100 364 130Z" fill="${roof}"/>
-      <rect x="290" y="144" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
-      <rect x="322" y="144" width="14" height="14" rx="2" fill="${winCol}" opacity="0.85"/>
+      <path d="M262 130 313 100 364 130" stroke="${night ? '#202536' : '#7d5732'}" stroke-width="2" fill="none"/>
+      <rect x="290" y="144" width="16" height="16" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M298 144v16M290 152h16" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.4"/>
+      <rect x="322" y="144" width="16" height="16" rx="2" fill="${winCol}" opacity="0.9"/>
+      <path d="M330 144v16M322 152h16" stroke="${night ? '#3b4058' : '#a3764a'}" stroke-width="1.4"/>
+      <rect x="300" y="164" width="16" height="18" rx="2" fill="${night ? '#2c3044' : '#8b6242'}"/>
+      <!-- bunting strung between the roofs -->
+      <path d="M40 96 q 40 12 78 0 q 42 12 82 0 q 44 10 86 0" stroke="${night ? '#8f96a8' : '#c9bda6'}" stroke-width="1.4" fill="none" opacity="0.7"/>
+      <g>
+        <path d="M74 103 l 6 10 l 6 -10 Z" fill="${night ? '#6a6f86' : '#d98a92'}" opacity="0.9"/>
+        <path d="M126 104 l 6 10 l 6 -10 Z" fill="${night ? '#6a6f86' : '#e8b04b'}" opacity="0.9"/>
+        <path d="M196 101 l 6 10 l 6 -10 Z" fill="${night ? '#6a6f86' : '#8b7bb8'}" opacity="0.9"/>
+        <path d="M262 103 l 6 10 l 6 -10 Z" fill="${night ? '#6a6f86' : '#7fa9c4'}" opacity="0.9"/>
+      </g>
       <!-- trees -->
       <path d="M54 122v-22" stroke="${night ? '#4a3b2e' : '#8a6a4a'}" stroke-width="6" stroke-linecap="round"/>
       <circle cx="54" cy="92" r="18" fill="${grass}"/>
+      <circle cx="44" cy="98" r="11" fill="${grass}" opacity="0.85"/>
+      <circle cx="47" cy="86" r="7" fill="${night ? '#4a6a52' : '#b6d294'}" opacity="0.5"/>
       <path d="M376 138v-24" stroke="${night ? '#4a3b2e' : '#8a6a4a'}" stroke-width="6" stroke-linecap="round"/>
       <circle cx="376" cy="106" r="20" fill="${grass}"/>
+      <circle cx="366" cy="112" r="12" fill="${grass}" opacity="0.85"/>
+      <circle cx="372" cy="98" r="8" fill="${night ? '#4a6a52' : '#b6d294'}" opacity="0.45"/>
+      <!-- hedges at the base of the houses -->
+      <g fill="${grass}">
+        <circle cx="12" cy="181" r="7"/><circle cx="22" cy="182" r="6"/><circle cx="32" cy="181" r="7"/>
+        <circle cx="86" cy="181" r="6"/><circle cx="96" cy="182" r="7"/><circle cx="106" cy="181" r="6"/>
+        <circle cx="186" cy="181" r="6"/><circle cx="196" cy="182" r="7"/>
+        <circle cx="278" cy="181" r="6"/><circle cx="288" cy="182" r="7"/>
+      </g>
     </g>
-    <!-- verge and pavement -->
+    <!-- verge, curb and pavement -->
     <rect y="168" width="400" height="16" fill="${grass}"/>
-    <rect y="184" width="400" height="56" fill="${ground}"/>
-    <path d="M0 184h400" stroke="${night ? '#2f3040' : '#b3a98f'}" stroke-width="2"/>
-    <path d="M0 196h400M0 212h400" stroke="${night ? '#414254' : '#b9af95'}" stroke-width="1" opacity="0.55"/>
+    <rect y="182" width="400" height="4" fill="${night ? '#5a5c6c' : '#ded4bc'}"/>
+    <rect y="186" width="400" height="54" fill="url(#walkRoad)"/>
+    <path d="M0 186h400" stroke="${night ? '#2f3040' : '#b3a98f'}" stroke-width="2"/>
+    <g stroke="${night ? '#414254' : '#a99e84'}" stroke-width="1" opacity="0.6">
+      <path d="M0 200h400M0 216h400"/>
+      <path d="M46 186v54M140 186v54M232 186v54M326 186v54"/>
+    </g>
+    <path d="M0 238h400" stroke="${night ? '#2b2c38' : '#a3987e'}" stroke-width="3" opacity="0.6"/>
     <!-- the path the two of you trace together -->
     <path d="M24 222 H376" stroke="${night ? '#f2ecd8' : '#fffaf1'}" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 12" opacity="0.85"/>
     <!-- lamp post -->
     <g>
       <path d="M380 186v-54" stroke="${night ? '#5a5d72' : '#6f6a5c'}" stroke-width="5" stroke-linecap="round"/>
       <path d="M368 132h24l-4 -10h-16Z" fill="${night ? '#ffe6a8' : '#9aa3a9'}" opacity="0.9"/>
-      ${night ? `<circle cx="380" cy="136" r="26" fill="#ffd489" opacity="0.16"/>` : ''}
+      <ellipse cx="380" cy="186" rx="10" ry="3" fill="${night ? '#2b2c38' : '#a3987e'}"/>
+      ${night ? `<circle cx="380" cy="136" r="30" fill="url(#walkSun)" opacity="0.5"/>` : ''}
     </g>
   </svg>`;
 }
@@ -3557,11 +3626,18 @@ function needPet(ctx, verb) {
 function noPetScreenHTML(account, ctx) {
   const seeds = account?.role === 'owner';
   return `
-  <div class="empty" style="padding-top:44px">
-    <div class="empty__ic">${icon('paw')}</div>
-    <h3>Nobody home yet</h3>
-    <p>Meet a few pets, look closely at the differences between them, and pick the one that picks you back.</p>
-    <button class="btn btn--primary" id="go-adopt">${icon('paw')} Meet a pet</button>
+  <div class="pet-hero">
+    <div class="stage" style="aspect-ratio:400/260">
+      ${sceneSVG('home', clockPhase(new Date()))}
+      <div class="welcome-veil">
+        <div class="welcome-card">
+          <div class="empty__ic">${icon('paw')}</div>
+          <h3>Nobody home yet</h3>
+          <p>Meet a few pets, look closely at the differences between them, and pick the one that picks you back.</p>
+          <button class="btn btn--primary" id="go-adopt">${icon('paw')} Meet a pet</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="card pad" style="margin-top:16px">
     <div style="font-weight:700;font-size:14px;margin-bottom:6px">How this works</div>

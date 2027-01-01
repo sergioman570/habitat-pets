@@ -1,7 +1,8 @@
 /* Habitat Pets — scene backgrounds.
-   Three scenes, each lit by the real clock (dawn / day / dusk / night).
-   Everything is drawn in SVG: layered sky, light shafts, wood, rugs, plants
-   and weather, so the room feels like somewhere rather than a backdrop. */
+   Three places, each lit by the real clock (dawn / day / dusk / night).
+   Everything is drawn in SVG: layered sky, light shafts, wood grain, woven
+   rugs, plants and weather, so the room feels like somewhere rather than a
+   backdrop behind a pet. */
 
 const PHASE = {
   dawn: { label: 'Dawn', sky: ['#f6d3b4', '#fbe9d2'], sun: '#f3b06a', sunY: 0.62, light: 0.55, stars: 0, floorTint: 0.1, shaft: 0.16 },
@@ -28,21 +29,27 @@ function stars(count, w, h, ox = 0, oy = 0) {
     const x = ox + ((i * 71.3 + 13) % 100) / 100 * w;
     const y = oy + ((i * 37.7 + 7) % 40) / 100 * h;
     const r = 0.7 + ((i * 13) % 10) / 14;
-    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#fdf8e8" opacity="${(0.35 + ((i * 7) % 10) / 18).toFixed(2)}"/>`;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#fdf8e8" opacity="${(0.32 + ((i * 7) % 10) / 18).toFixed(2)}"/>`;
+    if (i % 7 === 0) {
+      s += `<path d="M${x.toFixed(1)} ${(y - r * 2.4).toFixed(1)} v${(r * 4.8).toFixed(1)} M${(x - r * 2.4).toFixed(1)} ${y.toFixed(1)} h${(r * 4.8).toFixed(1)}" stroke="#fdf8e8" stroke-width="0.7" opacity="0.4"/>`;
+    }
   }
   return s;
 }
 
 function clouds(w, h, phase, tint = '#ffffff') {
   const op = phase === 'night' ? 0.1 : phase === 'dusk' ? 0.4 : 0.72;
+  const shade = phase === 'night' ? '#8fa4c0' : '#cfd9df';
   const c = [
     [0.18, 0.16, 22], [0.62, 0.1, 18], [0.86, 0.22, 15],
   ];
-  return c.map(([px, py, r], i) => `
+  return c.map(([px, py, r]) => `
     <g opacity="${op}">
+      <ellipse cx="${px * w}" cy="${(py * h) + r * 0.24}" rx="${r * 0.94}" ry="${r * 0.4}" fill="${shade}" opacity="0.5"/>
       <ellipse cx="${px * w}" cy="${py * h}" rx="${r}" ry="${r * 0.52}" fill="${tint}"/>
       <ellipse cx="${px * w + r * 0.6}" cy="${py * h + r * 0.12}" rx="${r * 0.7}" ry="${r * 0.4}" fill="${tint}"/>
       <ellipse cx="${px * w - r * 0.55}" cy="${py * h + r * 0.16}" rx="${r * 0.6}" ry="${r * 0.36}" fill="${tint}"/>
+      <ellipse cx="${px * w - r * 0.2}" cy="${py * h - r * 0.2}" rx="${r * 0.42}" ry="${r * 0.3}" fill="#ffffff" opacity="0.7"/>
     </g>`).join('');
 }
 
@@ -50,10 +57,12 @@ function butterflies(w, h, phase) {
   if (phase === 'night') return '';
   const items = [[0.2, 0.62, 1], [0.72, 0.5, -1], [0.56, 0.7, 1]];
   return items.map(([px, py, dir]) => `
-    <g transform="translate(${px * w} ${py * h}) rotate(${dir * 18})" opacity="0.75">
+    <g transform="translate(${px * w} ${py * h}) rotate(${dir * 18})" opacity="0.82">
       <ellipse cx="-3" cy="0" rx="3.4" ry="2.2" fill="#f6e6c8"/>
       <ellipse cx="3" cy="0" rx="3.4" ry="2.2" fill="#f0d8b4"/>
+      <ellipse cx="-3" cy="-0.4" rx="1.8" ry="1.1" fill="#fffdf6" opacity="0.7"/>
       <rect x="-0.5" y="-3" width="1" height="6" rx="0.5" fill="#8a6a45"/>
+      <path d="M0 -3 l-1.6 -2.6 M0 -3 l1.6 -2.6" stroke="#8a6a45" stroke-width="0.6" fill="none"/>
     </g>`).join('');
 }
 
@@ -292,131 +301,325 @@ function seasonDecor(where, season, phase) {
   return '';
 }
 
+/* ---------------------------------------------------------------- colours */
+
+function hexToRgb(h) {
+  const s = String(h || '#000000').replace('#', '');
+  const v = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
+  return [parseInt(v.slice(0, 2), 16) || 0, parseInt(v.slice(2, 4), 16) || 0, parseInt(v.slice(4, 6), 16) || 0];
+}
+function rgbToHex(r, g, b) {
+  const f = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${f(r)}${f(g)}${f(b)}`;
+}
+function lightenHex(c, t) {
+  const [r, g, b] = hexToRgb(c);
+  return rgbToHex(r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t);
+}
+function darkenHex(c, t) {
+  const [r, g, b] = hexToRgb(c);
+  return rgbToHex(r * (1 - t), g * (1 - t), b * (1 - t));
+}
+function mixHex(a, b, t) {
+  const [r1, g1, b1] = hexToRgb(a);
+  const [r2, g2, b2] = hexToRgb(b);
+  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
+/* ---------------------------------------------------------------- room craft */
+
+/* books standing on a shelf; deterministic, so the room never flickers */
+function shelfBooks(x, y, w, colours, offset = 0) {
+  let out = '';
+  let cx = x + 1;
+  let n = offset;
+  while (cx < x + w - 7) {
+    const bw = 4 + (n % 3) * 2;
+    const bh = 13 + (n % 4) * 3;
+    const c = colours[(n + offset) % colours.length];
+    out += `<rect x="${cx}" y="${y - bh}" width="${bw}" height="${bh}" rx="1" fill="${c}" opacity="${(0.74 + (n % 2) * 0.14).toFixed(2)}"/>`;
+    out += `<rect x="${cx}" y="${y - bh}" width="${bw}" height="1.6" rx="0.8" fill="#fffaf1" opacity="0.32"/>`;
+    cx += bw + 1.8;
+    n += 1;
+  }
+  return out;
+}
+
+/* a soft contact shadow, so furniture sits on the floor rather than floats */
+function contactShadow(cx, cy, rx, ry, op = 0.18) {
+  return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#2a1c0e" opacity="${op}"/>`;
+}
+
 /* ---------------------------------------------------------------- home */
 function homeScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
   const lit = ph.light;
+  const night = phase === 'night';
+  const dusk = phase === 'dusk';
+
+  const wallHi = lightenHex(pal.wall, 0.24);
+  const wallLo = darkenHex(pal.wall, 0.1);
+  const trim = mixHex(pal.wall, '#fffaf1', 0.72);
+  const trimShade = darkenHex(trim, 0.26);
+  const floorHi = lightenHex(pal.floor, 0.22);
+  const floorLo = darkenHex(pal.floor, 0.28);
+  const seam = darkenHex(pal.floor, 0.34);
+  const wood = mixHex(pal.floor, '#8a5a2e', 0.5);
+  const woodHi = lightenHex(wood, 0.28);
+  const woodLo = darkenHex(wood, 0.3);
+  const accent = pal.accent;
+  const detail = pal.detail;
+  const rugLight = mixHex(accent, '#fff6e8', 0.7);
+  const rugMid = mixHex(accent, '#fff6e8', 0.4);
+  const rugEdge = darkenHex(accent, 0.12);
+  const curtain = mixHex(detail, '#fffaf1', 0.42);
+  const curtainShade = darkenHex(curtain, 0.26);
+  const hillFar = night ? '#37465c' : mixHex(detail, '#93b67e', 0.55);
+  const hillNear = night ? '#2e3b4d' : mixHex(detail, '#6f9a5c', 0.42);
+  const sunY = 24 + ph.sunY * 92;
+  const bookCols = [accent, detail, '#8b7bb8', '#e8b04b', '#7fa9c4', '#f0e6d2', '#b8562c'];
+
   return `
   <defs>
+    <linearGradient id="wallG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${wallHi}"/>
+      <stop offset="58%" stop-color="${pal.wall}"/>
+      <stop offset="100%" stop-color="${wallLo}"/>
+    </linearGradient>
+    <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${floorHi}"/>
+      <stop offset="55%" stop-color="${pal.floor}"/>
+      <stop offset="100%" stop-color="${floorLo}"/>
+    </linearGradient>
     <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="${sky[0]}"/>
       <stop offset="100%" stop-color="${sky[1]}"/>
     </linearGradient>
-    <linearGradient id="wallG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${pal.wall}"/>
-      <stop offset="100%" stop-color="${lightenHex(pal.wall, 0.18)}"/>
-    </linearGradient>
-    <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${lightenHex(pal.floor, 0.12)}"/>
-      <stop offset="100%" stop-color="${darkenHex(pal.floor, 0.14)}"/>
-    </linearGradient>
-    <radialGradient id="warmG" cx="52%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#ffe7b8" stop-opacity="${(0.5 * lit).toFixed(2)}"/>
-      <stop offset="100%" stop-color="#ffe7b8" stop-opacity="0"/>
+    <radialGradient id="warmG" cx="50%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#ffe8bd" stop-opacity="${(0.44 * lit).toFixed(2)}"/>
+      <stop offset="100%" stop-color="#ffe8bd" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="shaftG" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0%" stop-color="#fff3d6" stop-opacity="${ph.shaft}"/>
-      <stop offset="100%" stop-color="#fff3d6" stop-opacity="0"/>
+    <linearGradient id="shaftG" x1="0.22" y1="0" x2="0.68" y2="1">
+      <stop offset="0%" stop-color="#fff4da" stop-opacity="${ph.shaft}"/>
+      <stop offset="100%" stop-color="#fff4da" stop-opacity="0"/>
     </linearGradient>
-    <radialGradient id="nightVig" cx="50%" cy="40%" r="72%">
-      <stop offset="0%" stop-color="#1d2434" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.2).toFixed(2)}"/>
-    </radialGradient>
     <radialGradient id="lampG" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffd489" stop-opacity="${phase === 'night' ? 0.55 : phase === 'dusk' ? 0.32 : 0.16}"/>
+      <stop offset="0%" stop-color="#ffd489" stop-opacity="${night ? 0.62 : dusk ? 0.4 : 0.2}"/>
+      <stop offset="55%" stop-color="#ffd489" stop-opacity="${night ? 0.26 : dusk ? 0.15 : 0.07}"/>
       <stop offset="100%" stop-color="#ffd489" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="nightVig" cx="50%" cy="42%" r="74%">
+      <stop offset="0%" stop-color="#1d2434" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.25).toFixed(2)}"/>
+    </radialGradient>
+    <linearGradient id="topShadeG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a1c0e" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#2a1c0e" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="winGlass"><rect x="104" y="24" width="172" height="108" rx="4"/></clipPath>
   </defs>
-  <rect width="${W}" height="${H}" fill="url(#wallG)"/>
-  <!-- subtle wallpaper stripes -->
-  <g opacity="0.05">
-    ${Array.from({ length: 20 }).map((_, i) => `<rect x="${i * 21}" y="0" width="9" height="184" fill="#7a5a3a"/>`).join('')}
+
+  <rect width="${W}" height="178" fill="url(#wallG)"/>
+  <!-- wallpaper: fine stripes and dots -->
+  <g opacity="0.05" fill="${darkenHex(pal.wall, 0.5)}">
+    ${Array.from({ length: 14 }).map((_, i) => `<rect x="${i * 30 + 12}" y="0" width="10" height="152"/>`).join('')}
   </g>
-  <!-- window -->
+  <g opacity="0.055" fill="${darkenHex(pal.wall, 0.55)}">
+    ${Array.from({ length: 40 }).map((_, i) => `<circle cx="${21 + (i % 10) * 40}" cy="${18 + Math.floor(i / 10) * 34}" r="2.2"/>`).join('')}
+  </g>
+  <rect width="${W}" height="52" fill="url(#topShadeG)"/>
+
+  <!-- wainscot, chair rail and skirting -->
+  <rect x="0" y="156" width="${W}" height="22" fill="${mixHex(pal.wall, '#fffaf1', 0.46)}"/>
+  <g stroke="${trimShade}" stroke-width="1.1" opacity="0.2">
+    ${Array.from({ length: 17 }).map((_, i) => `<path d="M${i * 24 + 12} 158 v20"/>`).join('')}
+  </g>
+  <rect x="0" y="152" width="${W}" height="4" fill="${trim}"/>
+  <path d="M0 156 h${W}" stroke="${trimShade}" stroke-width="1.2" opacity="0.45"/>
+  <rect x="0" y="172" width="${W}" height="8" fill="${trim}"/>
+  <path d="M0 172 h${W}" stroke="${trimShade}" stroke-width="1" opacity="0.35"/>
+
+  <!-- window: a view of the hills, the weather, and the light coming in -->
   <g>
-    <rect x="118" y="26" width="164" height="128" rx="8" fill="url(#skyG)"/>
-    ${ph.stars ? stars(Math.round(14 * ph.stars), 164, 128, 118, 26) : ''}
-    ${clouds(164, 128, phase, '#ffffff').replace(/cx="([\d.]+)"/g, (m, v) => `cx="${(+v + 118).toFixed(1)}"`).replace(/cy="([\d.]+)"/g, (m, v) => `cy="${(+v + 26).toFixed(1)}"`)}
-    <circle cx="248" cy="${28 + ph.sunY * 96}" r="${phase === 'night' ? 11 : 15}" fill="${ph.sun}" opacity="${phase === 'night' ? 0.9 : 0.82}"/>
-    ${phase === 'night' ? `<circle cx="244" cy="${24 + ph.sunY * 96}" r="11" fill="${sky[0]}" opacity="0.85"/>` : ''}
-    <!-- distant hills -->
-    <path d="M118 132 q 34 -26 62 -6 q 22 -22 44 2 q 28 -18 58 4 v 22 h -164 Z" fill="${phase === 'night' ? '#39485c' : '#9fb98a'}" opacity="0.85"/>
-    <path d="M118 140 q 40 -14 78 2 q 34 -14 86 4 v 8 h -164 Z" fill="${phase === 'night' ? '#2f3c4d' : '#7f9a6b'}" opacity="0.9"/>
-    <rect x="118" y="26" width="164" height="128" rx="8" fill="none" stroke="#f6ecd8" stroke-width="6"/>
-    <path d="M200 26v128M118 90h164" stroke="#f6ecd8" stroke-width="4"/>
-    <rect x="112" y="152" width="176" height="7" rx="3" fill="#e8d6ba"/>
+    <rect x="100" y="20" width="180" height="116" rx="7" fill="#f5ebd6"/>
+    <rect x="103" y="23" width="174" height="110" rx="5" fill="#e8dcc4"/>
+    <g clip-path="url(#winGlass)">
+      <rect x="104" y="24" width="172" height="108" fill="url(#skyG)"/>
+      ${ph.stars ? stars(Math.round(16 * ph.stars), 172, 104, 104, 24) : ''}
+      <g transform="translate(104 24)">${clouds(172, 108, phase, '#ffffff')}</g>
+      <circle cx="240" cy="${sunY.toFixed(1)}" r="${night ? 11 : 15}" fill="${ph.sun}" opacity="0.92"/>
+      ${night
+        ? `<circle cx="236" cy="${(sunY - 4).toFixed(1)}" r="11" fill="${sky[0]}" opacity="0.9"/>`
+        : `<circle cx="240" cy="${sunY.toFixed(1)}" r="31" fill="${ph.sun}" opacity="0.16"/>`}
+      ${phase === 'day' || phase === 'dusk' ? `<g stroke="${night ? '#8898ad' : '#3f4a52'}" stroke-width="1.2" fill="none" opacity="0.5">
+        <path d="M196 52 q 4 -3 8 0 q 4 -3 8 0"/>
+        <path d="M214 62 q 3 -2.4 6 0 q 3 -2.4 6 0"/>
+      </g>` : ''}
+      <path d="M104 122 q 24 -16 46 -2 q 22 -18 44 1 q 26 -14 52 2 q 12 -6 30 0 v 9 h-172 Z" fill="${hillFar}"/>
+      <path d="M104 128 q 40 -10 76 1 q 34 -9 62 2 v 5 H104 Z" fill="${hillNear}"/>
+      <path d="M150 124 v-9" stroke="${night ? '#28323f' : '#5f7a52'}" stroke-width="2.2"/>
+      <circle cx="150" cy="111" r="7" fill="${hillFar}"/>
+      <circle cx="145" cy="114" r="5" fill="${hillNear}"/>
+      <circle cx="155" cy="114" r="5" fill="${hillNear}"/>
+      <path d="M112 24 L154 24 L112 96 Z" fill="#ffffff" opacity="0.11"/>
+      <path d="M160 24 L176 24 L128 132 L112 132 Z" fill="#ffffff" opacity="0.07"/>
+    </g>
+    <rect x="104" y="24" width="172" height="108" rx="4" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.35"/>
+    <rect x="189" y="24" width="4.5" height="108" fill="#f5ebd6"/>
+    <rect x="104" y="76" width="172" height="4" fill="#f5ebd6"/>
+    <path d="M104 24 h172" stroke="#ffffff" stroke-width="2" opacity="0.28"/>
+    <rect x="92" y="136" width="196" height="7" rx="3" fill="#f2e7d2"/>
+    <rect x="92" y="142" width="196" height="3" fill="${trimShade}" opacity="0.42"/>
+    <rect x="96" y="145" width="188" height="6" fill="#2a1c0e" opacity="0.1"/>
   </g>
-  <!-- light shaft -->
-  <path d="M132 154 L282 154 L340 250 L74 250 Z" fill="url(#shaftG)" opacity="0.9"/>
-  <!-- shelf left -->
+
+  <!-- curtains, tied back on both sides -->
   <g>
-    <rect x="34" y="52" width="62" height="6" rx="2" fill="#b98a5c"/>
-    <rect x="42" y="36" width="10" height="16" rx="2" fill="${pal.detail}" opacity="0.85"/>
-    <rect x="55" y="40" width="9" height="12" rx="2" fill="${pal.accent}" opacity="0.8"/>
-    <rect x="67" y="33" width="11" height="19" rx="2" fill="#8b7bb8" opacity="0.75"/>
-    <path d="M78 52c0-9 4-14 6-18M82 52c0-7-3-12-6-15" stroke="#6f8c5c" stroke-width="2.2" fill="none"/>
-    <ellipse cx="79" cy="34" rx="5" ry="4" fill="#7d9a6b"/>
-    <ellipse cx="75" cy="39" rx="4" ry="3.4" fill="#8aa877"/>
+    <path d="M84 14 L110 14 C 106 58 113 108 108 148 L86 148 C 80 106 87 56 84 14 Z" fill="${curtain}"/>
+    <path d="M94 20 C 92 60 97 104 94 144" stroke="${curtainShade}" stroke-width="2.2" fill="none" opacity="0.32"/>
+    <path d="M103 20 C 102 58 106 102 103 142" stroke="${curtainShade}" stroke-width="1.4" fill="none" opacity="0.22"/>
+    <path d="M86 148 q 11 5 22 0" stroke="${curtainShade}" stroke-width="2" fill="none" opacity="0.4"/>
+    <path d="M272 14 L298 14 C 296 58 302 106 298 148 L276 148 C 270 106 276 56 272 14 Z" fill="${curtain}"/>
+    <path d="M282 20 C 280 60 285 104 282 144" stroke="${curtainShade}" stroke-width="2.2" fill="none" opacity="0.32"/>
+    <path d="M289 20 C 290 58 294 102 291 142" stroke="${curtainShade}" stroke-width="1.4" fill="none" opacity="0.22"/>
+    <path d="M276 148 q 11 5 22 0" stroke="${curtainShade}" stroke-width="2" fill="none" opacity="0.4"/>
+    <path d="M84 14 L110 14" stroke="${lightenHex(curtain, 0.1)}" stroke-width="3"/>
+    <path d="M272 14 L298 14" stroke="${lightenHex(curtain, 0.1)}" stroke-width="3"/>
   </g>
-  <!-- shelf right -->
+
+  <!-- bookcase -->
   <g>
-    <rect x="312" y="56" width="58" height="6" rx="2" fill="#b98a5c"/>
-    <rect x="318" y="40" width="9" height="16" rx="2" fill="#8b7bb8" opacity="0.8"/>
-    <rect x="329" y="44" width="8" height="12" rx="2" fill="${pal.detail}" opacity="0.85"/>
-    <path d="M354 56c0-8 4-13 7-16M358 56c0-6-3-11-6-13" stroke="#6f8c5c" stroke-width="2.2" fill="none"/>
-    <ellipse cx="357" cy="38" rx="5" ry="4" fill="#7d9a6b"/>
+    ${contactShadow(48, 179, 40, 5, 0.2)}
+    <rect x="12" y="44" width="72" height="134" rx="4" fill="${woodLo}"/>
+    <rect x="16" y="48" width="64" height="126" fill="${wood}"/>
+    <rect x="16" y="48" width="8" height="126" fill="#2a1c0e" opacity="0.16"/>
+    <rect x="16" y="48" width="64" height="126" fill="none" stroke="${woodHi}" stroke-width="1.2" opacity="0.45"/>
+    ${[82, 114, 146].map((sy) => `<rect x="18" y="${sy}" width="60" height="4" rx="1" fill="${woodHi}"/><rect x="18" y="${sy + 3}" width="60" height="2" fill="${woodLo}" opacity="0.7"/>`).join('')}
+    ${shelfBooks(20, 82, 56, bookCols, 0)}
+    ${shelfBooks(20, 114, 56, bookCols, 3)}
+    ${shelfBooks(20, 146, 56, bookCols, 6)}
+    ${shelfBooks(20, 174, 56, bookCols, 2)}
+    <!-- a jar and a small clock on the top shelf -->
+    <rect x="52" y="66" width="9" height="16" rx="3" fill="#f0e6d2" opacity="0.8"/>
+    <rect x="52" y="64" width="9" height="3" rx="1.5" fill="${woodHi}"/>
+    <circle cx="34" cy="70" r="7" fill="${trim}"/>
+    <circle cx="34" cy="70" r="5" fill="#fffaf1"/>
+    <path d="M34 70 v-3.4 M34 70 l2.4 1.6" stroke="${inkLine(pal)}" stroke-width="1"/>
+    <!-- plant on top of the case -->
+    <path d="M44 44 h12 l-2 12 h-8 Z" fill="${accent}" opacity="0.9"/>
+    <path d="M50 44 q -1 -10 -9 -14 M50 44 q 2 -9 10 -12 M50 40 q 0 -8 -3 -12" stroke="#6f8c5c" stroke-width="2" fill="none"/>
+    <ellipse cx="40" cy="30" rx="7" ry="4" fill="#7d9a6b" transform="rotate(-28 40 30)"/>
+    <ellipse cx="60" cy="32" rx="6.4" ry="3.8" fill="#8aa877" transform="rotate(26 60 32)"/>
+    <ellipse cx="48" cy="26" rx="6" ry="3.6" fill="#6f8c5c"/>
   </g>
-  <!-- picture frame -->
+
+  <!-- framed pressed flower -->
   <g>
-    <rect x="30" y="96" width="46" height="38" rx="3" fill="#b98a5c"/>
-    <rect x="34" y="100" width="38" height="30" rx="2" fill="${phase === 'night' ? '#3c4a5e' : '#cfe2ea'}"/>
-    <circle cx="53" cy="112" r="6" fill="${phase === 'night' ? '#c9d3e2' : '#f7d98a'}" opacity="0.9"/>
-    <path d="M34 124 q 12 -10 22 -3 q 8 -6 16 2 v 7 h -38 Z" fill="${phase === 'night' ? '#2f3c4d' : '#8aa877'}"/>
+    <rect x="304" y="28" width="70" height="66" rx="3" fill="${woodHi}" stroke="${woodLo}" stroke-width="1.5"/>
+    <rect x="309" y="33" width="60" height="56" rx="2" fill="#f8f1e3"/>
+    <path d="M339 82 q -2 -20 5 -32" stroke="${detail}" stroke-width="1.6" fill="none"/>
+    <ellipse cx="333" cy="58" rx="5.4" ry="3" fill="${mixHex(detail, '#7d9a6b', 0.5)}" transform="rotate(-30 333 58)"/>
+    <ellipse cx="347" cy="63" rx="5.4" ry="3" fill="${mixHex(detail, '#7d9a6b', 0.5)}" transform="rotate(26 347 63)"/>
+    <ellipse cx="332" cy="72" rx="5" ry="2.8" fill="${mixHex(detail, '#7d9a6b', 0.7)}" transform="rotate(24 332 72)"/>
+    <circle cx="343" cy="45" r="6" fill="${accent}" opacity="0.85"/>
+    <circle cx="343" cy="45" r="2.4" fill="#e8b04b"/>
+    <path d="M313 86 h52" stroke="${accent}" stroke-width="1.2" opacity="0.25"/>
   </g>
-  <!-- floor -->
-  <rect y="182" width="${W}" height="${H - 182}" fill="url(#floorG)"/>
-  <path d="M0 182h400" stroke="${darkenHex(pal.floor, 0.2)}" stroke-width="2.5"/>
-  <g opacity="0.2" stroke="${darkenHex(pal.floor, 0.3)}" stroke-width="1">
-    <path d="M0 202h400M0 222h400M0 242h400"/>
-    <path d="M60 182v78M180 182v78M300 182v78"/>
-  </g>
-  <!-- rug -->
-  <ellipse cx="200" cy="238" rx="136" ry="27" fill="${pal.accent}" opacity="0.3"/>
-  <ellipse cx="200" cy="238" rx="136" ry="27" fill="none" stroke="${pal.accent}" stroke-width="3.5" opacity="0.5" stroke-dasharray="8 7"/>
-  <ellipse cx="200" cy="238" rx="104" ry="19" fill="${lightenHex(pal.accent, 0.4)}" opacity="0.3"/>
-  <ellipse cx="200" cy="238" rx="72" ry="12" fill="${pal.accent}" opacity="0.18"/>
-  <!-- side table + bowl -->
+
+  <!-- floorboards -->
   <g>
-    <rect x="332" y="196" width="34" height="5" rx="2" fill="#b98a5c"/>
-    <rect x="340" y="201" width="4" height="30" fill="#a3764a"/>
-    <rect x="354" y="201" width="4" height="30" fill="#a3764a"/>
-    <ellipse cx="349" cy="196" rx="11" ry="4.6" fill="${pal.detail}" opacity="0.9"/>
-    <ellipse cx="349" cy="195" rx="8" ry="3" fill="${lightenHex(pal.detail, 0.4)}" opacity="0.8"/>
+    <rect y="178" width="${W}" height="${H - 178}" fill="url(#floorG)"/>
+    <path d="M0 206 h${W} M0 232 h${W}" stroke="${seam}" stroke-width="1.4" opacity="0.5"/>
+    <g stroke="${seam}" stroke-width="1" opacity="0.36">
+      <path d="M64 178 v28 M188 178 v28 M312 178 v28"/>
+      <path d="M120 206 v26 M244 206 v26 M368 206 v26"/>
+      <path d="M40 232 v28 M164 232 v28 M288 232 v28"/>
+    </g>
+    <g stroke="${darkenHex(pal.floor, 0.46)}" stroke-width="0.9" opacity="0.11" fill="none">
+      ${[[18, 190], [96, 214], [186, 250], [268, 226], [340, 248], [52, 246], [210, 200]].map(([x, y]) => `<path d="M${x} ${y} q 18 -2 34 1"/>`).join('')}
+    </g>
+    <path d="M116 178 L286 178 L340 260 L58 260 Z" fill="#fff4da" opacity="${(0.09 * lit).toFixed(2)}"/>
+    <path d="M0 178 h${W}" stroke="${trimShade}" stroke-width="2" opacity="0.5"/>
   </g>
-  <!-- plant in a pot -->
+
+  <!-- woven rug -->
   <g>
-    <path d="M36 214 h30 l-4 22 h-22 Z" fill="${pal.accent}" opacity="0.9"/>
-    <path d="M51 214 v-20" stroke="#6f8c5c" stroke-width="2.4" fill="none"/>
-    <ellipse cx="44" cy="196" rx="9" ry="5" fill="#7d9a6b" transform="rotate(-24 44 196)"/>
-    <ellipse cx="59" cy="192" rx="9" ry="5" fill="#8aa877" transform="rotate(22 59 192)"/>
-    <ellipse cx="51" cy="188" rx="8" ry="5" fill="#6f8c5c"/>
+    ${contactShadow(200, 246, 152, 32, 0.2)}
+    <ellipse cx="200" cy="242" rx="150" ry="33" fill="${rugMid}"/>
+    <ellipse cx="200" cy="242" rx="150" ry="33" fill="none" stroke="${rugEdge}" stroke-width="2" opacity="0.5"/>
+    <ellipse cx="200" cy="242" rx="138" ry="29" fill="${rugLight}"/>
+    <ellipse cx="200" cy="242" rx="138" ry="29" fill="none" stroke="${accent}" stroke-width="2.4" stroke-dasharray="9 7" opacity="0.4"/>
+    <ellipse cx="200" cy="242" rx="96" ry="20" fill="${rugMid}" opacity="0.9"/>
+    <ellipse cx="200" cy="242" rx="58" ry="12" fill="${accent}" opacity="0.32"/>
+    <ellipse cx="200" cy="242" rx="30" ry="6" fill="${rugLight}" opacity="0.9"/>
+    <g fill="${accent}" opacity="0.28">
+      ${Array.from({ length: 16 }).map((_, i) => {
+        const a = (i / 16) * Math.PI * 2;
+        const x = 200 + Math.cos(a) * 143;
+        const y = 242 + Math.sin(a) * 31;
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9"/>`;
+      }).join('')}
+    </g>
   </g>
-  <!-- cushion -->
-  <ellipse cx="96" cy="224" rx="30" ry="15" fill="${pal.detail}" opacity="0.32"/>
-  <ellipse cx="96" cy="221" rx="30" ry="14" fill="${lightenHex(pal.detail, 0.45)}" opacity="0.55"/>
-  <!-- floor lamp, glowing in the evening -->
+
+  <!-- floor lamp -->
   <g>
-    <circle cx="352" cy="150" r="58" fill="url(#lampG)"/>
-    <path d="M352 160v56" stroke="#8a6a45" stroke-width="4"/>
-    <ellipse cx="352" cy="218" rx="17" ry="5" fill="#8a6a45"/>
-    <path d="M336 160h32l-5 -22h-22 Z" fill="${phase === 'night' || phase === 'dusk' ? '#ffe6a8' : '#f0e0bc'}" opacity="0.95"/>
+    ${contactShadow(352, 232, 18, 4.6, 0.22)}
+    <path d="M352 190 v40" stroke="${woodLo}" stroke-width="3.4"/>
+    <ellipse cx="352" cy="230" rx="15" ry="4.6" fill="${woodLo}"/>
+    <path d="M334 190 h36 l-5 -22 h-26 Z" fill="${night || dusk ? '#ffe3a2' : '#f2e4c4'}"/>
+    <path d="M334 190 h36" stroke="${woodLo}" stroke-width="2"/>
+    <path d="M340 170 q 12 -5 24 0" stroke="#fff8e6" stroke-width="1.4" fill="none" opacity="0.55"/>
   </g>
+
+  <!-- potted plant in the corner -->
+  <g>
+    ${contactShadow(386, 232, 16, 4, 0.2)}
+    <path d="M374 206 h24 l-3 24 h-18 Z" fill="${accent}" opacity="0.92"/>
+    <path d="M373 206 h26 v-3 h-26 Z" fill="${lightenHex(accent, 0.35)}"/>
+    <path d="M386 204 q 0 -16 -10 -20 M386 204 q 4 -14 14 -18 M386 200 q -4 -10 -12 -12" stroke="#6f8c5c" stroke-width="2" fill="none"/>
+    <ellipse cx="376" cy="184" rx="8" ry="4.6" fill="#7d9a6b" transform="rotate(-32 376 184)"/>
+    <ellipse cx="398" cy="186" rx="7" ry="4.2" fill="#8aa877" transform="rotate(36 398 186)"/>
+    <ellipse cx="386" cy="192" rx="7" ry="4" fill="#6f8c5c"/>
+  </g>
+
+  <!-- a cushion to flop on, and a toy ball -->
+  <g>
+    ${contactShadow(66, 236, 36, 7, 0.16)}
+    <path d="M32 226 q 34 -22 68 0 q 4 14 -34 14 q -38 0 -34 -14 Z" fill="${mixHex(detail, '#fffaf1', 0.3)}"/>
+    <path d="M32 226 q 34 -22 68 0" stroke="${detail}" stroke-width="2" fill="none" opacity="0.75"/>
+    <ellipse cx="66" cy="222" rx="25" ry="6.5" fill="${lightenHex(detail, 0.5)}" opacity="0.7"/>
+    <circle cx="66" cy="225" r="3" fill="${detail}" opacity="0.8"/>
+  </g>
+  <g>
+    ${contactShadow(318, 252, 10, 3, 0.2)}
+    <circle cx="318" cy="246" r="9" fill="${mixHex(accent, '#fffaf1', 0.35)}"/>
+    <circle cx="318" cy="246" r="9" fill="none" stroke="${accent}" stroke-width="1.2" opacity="0.45"/>
+    <path d="M310 244 q 8 -6 16 0" stroke="#fffaf1" stroke-width="2" fill="none" opacity="0.7"/>
+    <circle cx="321" cy="242" r="2.4" fill="#fffaf1" opacity="0.55"/>
+  </g>
+
+  <!-- the light that comes in from the window -->
+  <path d="M116 178 L286 178 L346 260 L58 260 Z" fill="url(#shaftG)" opacity="0.85"/>
+
   ${seasonDecor('home', season, phase)}
+
+  <!-- floating dust in the light -->
+  <g class="scene-motes">
+    ${[[132, 172, 1.6], [168, 206, 2.1], [210, 188, 1.5], [246, 226, 1.9], [286, 200, 1.4], [120, 236, 2], [300, 240, 1.5], [186, 220, 1.3]].map(([x, y, r], i) => `<circle class="scene-mote" cx="${x}" cy="${y}" r="${r}" fill="#fff6df" opacity="${(0.28 + (i % 3) * 0.12).toFixed(2)}" style="animation-delay:${(i * 1.3).toFixed(1)}s;animation-duration:${(6.5 + (i % 4) * 1.2).toFixed(1)}s"/>`).join('')}
+  </g>
+
   <rect width="${W}" height="${H}" fill="url(#warmG)"/>
+  <rect width="${W}" height="${H}" fill="${night ? '#1b2436' : dusk ? '#3a2a1a' : '#000000'}" opacity="${night ? 0.2 : dusk ? 0.08 : 0}"/>
+  <circle cx="352" cy="196" r="66" fill="url(#lampG)"/>
   <rect width="${W}" height="${H}" fill="url(#nightVig)"/>
   `;
+}
+
+function inkLine(pal) {
+  return darkenHex(pal.wall, 0.55);
 }
 
 /* ---------------------------------------------------------------- garden */
@@ -424,7 +627,22 @@ function gardenScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
-  const grass = phase === 'night' ? '#3f5442' : pal.floor;
+  const night = phase === 'night';
+  const grass = night ? '#3f5442' : pal.floor;
+  const grassHi = lightenHex(grass, 0.18);
+  const grassLo = darkenHex(grass, 0.24);
+  const hillFar = night ? '#3d5a44' : mixHex(grass, '#d3e2b6', 0.42);
+  const hillMid = night ? '#46684f' : mixHex(grass, '#a8c489', 0.2);
+  const trunk = night ? '#40342a' : '#8a6a4a';
+  const trunkLo = darkenHex(trunk, 0.2);
+  const leafA = night ? '#2f4a38' : mixHex(pal.detail, '#6f9a5c', 0.4);
+  const leafB = night ? '#365540' : mixHex(pal.detail, '#8cae66', 0.55);
+  const leafC = night ? '#2c4634' : mixHex(pal.detail, '#5f8c4e', 0.3);
+  const petalA = night ? '#8a6a7a' : '#e59aa4';
+  const petalB = night ? '#7a6a5a' : '#e8c06a';
+  const sunX = 316;
+  const sunY = 26 + ph.sunY * 88;
+
   return `
   <defs>
     <linearGradient id="gskyG" x1="0" y1="0" x2="0" y2="1">
@@ -432,10 +650,15 @@ function gardenScene(pal, phase, season) {
       <stop offset="100%" stop-color="${sky[1]}"/>
     </linearGradient>
     <linearGradient id="ggrassG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${lightenHex(grass, 0.16)}"/>
-      <stop offset="100%" stop-color="${darkenHex(grass, 0.16)}"/>
+      <stop offset="0%" stop-color="${grassHi}"/>
+      <stop offset="62%" stop-color="${grass}"/>
+      <stop offset="100%" stop-color="${grassLo}"/>
     </linearGradient>
-    <radialGradient id="gwarmG" cx="50%" cy="18%" r="76%">
+    <radialGradient id="gsunG" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="${ph.sun}" stop-opacity="${night ? 0.3 : 0.42}"/>
+      <stop offset="100%" stop-color="${ph.sun}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gwarmG" cx="50%" cy="16%" r="76%">
       <stop offset="0%" stop-color="#ffecc4" stop-opacity="${(0.44 * ph.light).toFixed(2)}"/>
       <stop offset="100%" stop-color="#ffecc4" stop-opacity="0"/>
     </radialGradient>
@@ -443,56 +666,102 @@ function gardenScene(pal, phase, season) {
       <stop offset="0%" stop-color="#1d2434" stop-opacity="0"/>
       <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.6).toFixed(2)}"/>
     </radialGradient>
+    <linearGradient id="ghazeG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="${night ? 0.06 : 0.2}"/>
+    </linearGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#gskyG)"/>
-  ${ph.stars ? stars(Math.round(26 * ph.stars), W, 150) : ''}
-  ${clouds(W, 150, phase, '#ffffff')}
-  <circle cx="316" cy="${26 + ph.sunY * 88}" r="${phase === 'night' ? 13 : 18}" fill="${ph.sun}" opacity="${phase === 'night' ? 0.9 : 0.7}"/>
-  <!-- far hills -->
-  <path d="M0 150 q 60 -22 118 0 q 70 -30 132 2 q 60 -20 150 2 v 12 H0 Z" fill="${phase === 'night' ? '#3d5a44' : '#93b27a'}"/>
-  <path d="M0 162 q 80 -14 150 4 q 90 -20 250 2 v 12 H0 Z" fill="url(#ggrassG)"/>
-  <!-- fence -->
-  <g stroke="${phase === 'night' ? '#5a4a3a' : '#c2a071'}" stroke-width="5" stroke-linecap="round">
-    <path d="M18 128v46M56 122v48M94 130v44"/>
-    <path d="M10 142h94M10 156h94" stroke-width="3.5"/>
-  </g>
-  <!-- tree -->
+  ${ph.stars ? stars(Math.round(30 * ph.stars), W, 148) : ''}
+  ${clouds(W, 148, phase, '#ffffff')}
+  <circle cx="${sunX}" cy="${sunY.toFixed(1)}" r="${night ? 44 : 62}" fill="url(#gsunG)"/>
+  <circle cx="${sunX}" cy="${sunY.toFixed(1)}" r="${night ? 12 : 17}" fill="${ph.sun}" opacity="${night ? 0.92 : 0.8}"/>
+  ${night ? `<circle cx="${sunX - 5}" cy="${(sunY - 4).toFixed(1)}" r="12" fill="${sky[0]}" opacity="0.9"/>` : ''}
+  ${phase === 'day' || phase === 'dusk' ? `<g stroke="${night ? '#8fa4c0' : '#4a5560'}" stroke-width="1.2" fill="none" opacity="0.45">
+    <path d="M96 58 q 4 -3 8 0 q 4 -3 8 0"/>
+    <path d="M120 70 q 3 -2.4 6 0 q 3 -2.4 6 0"/>
+  </g>` : ''}
+
+  <!-- far hills, three depths -->
+  <path d="M0 142 q 70 -26 130 -2 q 76 -26 140 0 q 64 -18 130 2 v 18 H0 Z" fill="${hillFar}"/>
+  <path d="M0 154 q 80 -16 150 2 q 90 -18 250 0 v 12 H0 Z" fill="${hillMid}"/>
+  <path d="M0 162 q 100 -10 190 2 q 110 -12 210 0 v 110 H0 Z" fill="url(#ggrassG)"/>
+
+  <!-- fence, warm wood with caps and a shadow line -->
   <g>
-    <path d="M330 178v-26" stroke="${phase === 'night' ? '#4a3b2e' : '#8a6a4a'}" stroke-width="9" stroke-linecap="round"/>
-    <circle cx="330" cy="134" r="34" fill="${phase === 'night' ? '#2f4a38' : '#7ea063'}"/>
-    <circle cx="308" cy="148" r="22" fill="${phase === 'night' ? '#365540' : '#8cad6d'}"/>
-    <circle cx="352" cy="148" r="20" fill="${phase === 'night' ? '#2c4634' : '#71945a'}"/>
-    <circle cx="322" cy="116" r="16" fill="${phase === 'night' ? '#3a5a42' : '#95b878'}" opacity="0.8"/>
+    ${contactShadow(56, 176, 52, 6, 0.18)}
+    <g fill="${trunk}" opacity="0.9">
+      <rect x="16" y="128" width="7" height="48" rx="2"/>
+      <rect x="54" y="122" width="7" height="54" rx="2"/>
+      <rect x="92" y="130" width="7" height="46" rx="2"/>
+      <path d="M14 128 l 5.5 -7 l 5.5 7 Z"/>
+      <path d="M52 122 l 5.5 -7 l 5.5 7 Z"/>
+      <path d="M90 130 l 5.5 -7 l 5.5 7 Z"/>
+    </g>
+    <path d="M8 142 h100 M8 156 h100" stroke="${trunk}" stroke-width="4" opacity="0.88"/>
+    <path d="M8 146 h100 M8 160 h100" stroke="${trunkLo}" stroke-width="1.2" opacity="0.5"/>
   </g>
-  <!-- second tree, distant -->
-  <g opacity="0.7">
-    <path d="M186 152v-14" stroke="${phase === 'night' ? '#3d4a3a' : '#9a8262'}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="186" cy="130" r="15" fill="${phase === 'night' ? '#2f4a38' : '#88a86c'}"/>
-    <circle cx="198" cy="136" r="10" fill="${phase === 'night' ? '#365540' : '#7ea063'}"/>
+
+  <!-- distant second tree -->
+  <g opacity="0.85">
+    <path d="M186 154 v-16" stroke="${night ? '#3d4a3a' : '#9a8262'}" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="186" cy="130" r="15" fill="${leafC}"/>
+    <circle cx="198" cy="136" r="10" fill="${leafA}"/>
+    <circle cx="177" cy="136" r="9" fill="${leafB}" opacity="0.85"/>
   </g>
-  <!-- flagstone path -->
-  <ellipse cx="200" cy="234" rx="126" ry="24" fill="${phase === 'night' ? '#5c5f63' : '#cfc7b4'}" opacity="0.92"/>
-  <ellipse cx="200" cy="232" rx="114" ry="20" fill="${phase === 'night' ? '#6b6e72' : '#ded7c6'}"/>
-  <g opacity="0.5" stroke="${phase === 'night' ? '#4a4d50' : '#bdb49f'}" stroke-width="1.2" fill="none">
-    <path d="M120 232 h160M140 222 h120M160 242 h80"/>
-  </g>
-  <!-- flowers -->
+
+  <!-- the big tree -->
   <g>
-    ${[[66, 196, '#e59aa4'], [78, 204, '#e8c06a'], [52, 208, '#f0e6c8'], [336, 200, '#e59aa4'], [348, 208, '#e8c06a']]
-      .map(([x, y, c]) => `<g><path d="M${x} ${y + 4}v12" stroke="${phase === 'night' ? '#3f5a44' : '#6f8c5c'}" stroke-width="1.6"/>
-        <circle cx="${x}" cy="${y}" r="4" fill="${phase === 'night' ? '#8a6a7a' : c}"/>
-        <circle cx="${x}" cy="${y}" r="1.4" fill="${phase === 'night' ? '#6a5a6a' : '#fff3c8'}"/></g>`).join('')}
+    ${contactShadow(330, 180, 40, 8, 0.22)}
+    <path d="M330 180 v-30" stroke="${trunk}" stroke-width="10" stroke-linecap="round"/>
+    <path d="M330 168 q -12 -8 -22 -12 M330 162 q 12 -8 22 -14 M330 172 q -4 -10 -8 -20" stroke="${trunkLo}" stroke-width="3.4" fill="none"/>
+    <circle cx="330" cy="134" r="34" fill="${leafA}"/>
+    <circle cx="308" cy="148" r="22" fill="${leafB}"/>
+    <circle cx="352" cy="148" r="20" fill="${leafC}"/>
+    <circle cx="322" cy="116" r="16" fill="${leafB}" opacity="0.85"/>
+    <g fill="${lightenHex(leafB, 0.22)}" opacity="0.5">
+      <circle cx="312" cy="120" r="6"/>
+      <circle cx="342" cy="128" r="5"/>
+      <circle cx="300" cy="140" r="4.6"/>
+      <circle cx="360" cy="140" r="4"/>
+    </g>
+    <g fill="${night ? '#25382c' : darkenHex(leafA, 0.18)}" opacity="0.35">
+      <circle cx="338" cy="152" r="7"/>
+      <circle cx="316" cy="160" r="5"/>
+    </g>
   </g>
-  <!-- grass tufts -->
-  <g stroke="${phase === 'night' ? '#324a38' : '#8fae74'}" stroke-width="1.6" stroke-linecap="round" opacity="0.7">
-    ${Array.from({ length: 14 }).map((_, i) => {
-      const x = 20 + i * 27;
-      const y = 186 + (i % 3) * 6;
-      return `<path d="M${x} ${y} l-2 -7 M${x + 3} ${y} l1 -8"/>`;
+
+  <!-- stone path -->
+  <g>
+    <ellipse cx="200" cy="236" rx="128" ry="25" fill="${night ? '#5c5f63' : '#d3cbb8'}" opacity="0.9"/>
+    <ellipse cx="200" cy="233" rx="116" ry="21" fill="${night ? '#6b6e72' : '#e0d9c8'}"/>
+    <g stroke="${night ? '#4a4d50' : '#bfb6a1'}" stroke-width="1.2" fill="none" opacity="0.45">
+      <path d="M120 233 h160M144 223 h112M164 243 h76"/>
+      <path d="M170 216 q 30 6 60 0"/>
+    </g>
+    <ellipse cx="200" cy="233" rx="116" ry="21" fill="none" stroke="${night ? '#454a4e' : '#c7bda6'}" stroke-width="1" opacity="0.5"/>
+  </g>
+
+  <!-- flowers and grass -->
+  <g>
+    ${[[66, 196, petalA], [78, 204, petalB], [52, 208, night ? '#a8a08c' : '#f0e6c8'], [336, 200, petalA], [348, 208, petalB], [24, 190, petalB]]
+      .map(([x, y, c]) => `<g>
+        <path d="M${x} ${y + 4} v14 q -3 3 -6 2" stroke="${night ? '#3f5a44' : '#6f8c5c'}" stroke-width="1.6" fill="none"/>
+        <path d="M${x - 5} ${y + 3} q -4 -6 -8 -8 M${x + 5} ${y + 5} q 5 -5 9 -7" stroke="${night ? '#3f5a44' : '#6f8c5c'}" stroke-width="1.2" fill="none"/>
+        <circle cx="${x}" cy="${y}" r="4.6" fill="${c}"/>
+        <circle cx="${x}" cy="${y}" r="1.6" fill="${night ? '#6a5a6a' : '#fff3c8'}"/>
+      </g>`).join('')}
+  </g>
+  <g stroke="${night ? '#324a38' : '#8fae74'}" stroke-width="1.6" stroke-linecap="round" opacity="0.7">
+    ${Array.from({ length: 16 }).map((_, i) => {
+      const x = 14 + i * 24;
+      const y = 184 + (i % 3) * 7;
+      return `<path d="M${x} ${y} l-2 -8 M${x + 3} ${y} l1 -9 M${x + 6} ${y} l3 -6"/>`;
     }).join('')}
   </g>
   ${butterflies(W, H, phase)}
   ${seasonDecor('garden', season, phase)}
+  <rect width="${W}" height="${H}" fill="url(#ghazeG)"/>
   <rect width="${W}" height="${H}" fill="url(#gwarmG)"/>
   <rect width="${W}" height="${H}" fill="url(#gnightVig)"/>
   `;
@@ -503,7 +772,18 @@ function nookScene(pal, phase, season) {
   const ph = PHASE[phase];
   const W = 400, H = 260;
   const sky = ph.sky || pal.sky;
-  const night = phase === 'night' || phase === 'dusk';
+  const night = phase === 'night';
+  const dusk = phase === 'dusk';
+  const lampOn = night || dusk;
+  const floorHi = lightenHex(pal.floor, 0.12);
+  const floorLo = darkenHex(pal.floor, 0.22);
+  const seam = darkenHex(pal.floor, 0.32);
+  const seat = mixHex(pal.wall, '#fffaf1', 0.3);
+  const seatLo = darkenHex(seat, 0.18);
+  const cushionA = night ? '#8a6b76' : '#e2b3b8';
+  const cushionB = night ? '#96727f' : '#f0cdd0';
+  const cushionC = night ? '#a07c88' : '#f8dfe1';
+
   return `
   <defs>
     <linearGradient id="nskyG" x1="0" y1="0" x2="0" y2="1">
@@ -511,77 +791,125 @@ function nookScene(pal, phase, season) {
       <stop offset="100%" stop-color="${sky[1]}"/>
     </linearGradient>
     <linearGradient id="nwallG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${pal.wall}"/>
-      <stop offset="100%" stop-color="${darkenHex(pal.wall, 0.14)}"/>
+      <stop offset="0%" stop-color="${lightenHex(pal.wall, 0.1)}"/>
+      <stop offset="100%" stop-color="${darkenHex(pal.wall, 0.16)}"/>
     </linearGradient>
     <linearGradient id="nfloorG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${lightenHex(pal.floor, 0.1)}"/>
-      <stop offset="100%" stop-color="${darkenHex(pal.floor, 0.18)}"/>
+      <stop offset="0%" stop-color="${floorHi}"/>
+      <stop offset="100%" stop-color="${floorLo}"/>
     </linearGradient>
     <radialGradient id="nlampG" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffd489" stop-opacity="${(0.46 + ph.floorTint * 0.3).toFixed(2)}"/>
+      <stop offset="0%" stop-color="#ffd489" stop-opacity="${lampOn ? 0.6 : 0.28}"/>
       <stop offset="100%" stop-color="#ffd489" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nmoonG" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#cfe0f2" stop-opacity="${night ? 0.26 : 0}"/>
+      <stop offset="100%" stop-color="#cfe0f2" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="nnightVig" cx="50%" cy="40%" r="72%">
       <stop offset="0%" stop-color="#1d2434" stop-opacity="0"/>
       <stop offset="100%" stop-color="#1d2434" stop-opacity="${(ph.floorTint * 1.3).toFixed(2)}"/>
     </radialGradient>
+    <linearGradient id="ncushG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${lightenHex(cushionB, 0.16)}"/>
+      <stop offset="100%" stop-color="${darkenHex(cushionA, 0.12)}"/>
+    </linearGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#nwallG)"/>
-  <!-- big window with rain -->
-  <rect x="86" y="20" width="228" height="146" rx="10" fill="url(#nskyG)"/>
-  ${ph.stars ? stars(Math.round(8 * ph.stars), 228, 146, 86, 20) : ''}
-  ${clouds(228, 146, phase, '#e8eef2').replace(/cx="([\d.]+)"/g, (m, v) => `cx="${(+v + 86).toFixed(1)}"`).replace(/cy="([\d.]+)"/g, (m, v) => `cy="${(+v + 20).toFixed(1)}"`)}
-  <g stroke="#c9d6de" stroke-width="1.4" stroke-linecap="round" opacity="0.5">
-    ${Array.from({ length: 26 }).map((_, i) => {
-      const x = 92 + ((i * 37) % 214);
-      const y = 24 + ((i * 53) % 132);
-      return `<path d="M${x} ${y} l -3 11"/>`;
-    }).join('')}
+  <g opacity="0.05" fill="${darkenHex(pal.wall, 0.5)}">
+    ${Array.from({ length: 18 }).map((_, i) => `<rect x="${i * 23 + 6}" y="0" width="8" height="204"/>`).join('')}
   </g>
-  <path d="M86 128 q 56 -22 108 -4 q 52 -20 120 6 v 36 H86 Z" fill="${phase === 'night' ? '#39485c' : '#95ae8b'}" opacity="0.8"/>
-  <rect x="86" y="20" width="228" height="146" rx="10" fill="none" stroke="${lightenHex(pal.wall, 0.4)}" stroke-width="8"/>
-  <path d="M200 20v146M86 93h228" stroke="${lightenHex(pal.wall, 0.4)}" stroke-width="5"/>
+
+  <!-- a deep window with rain on it -->
+  <g>
+    <rect x="86" y="20" width="228" height="146" rx="10" fill="url(#nskyG)"/>
+    ${ph.stars ? stars(Math.round(10 * ph.stars), 228, 146, 86, 20) : ''}
+    <g transform="translate(86 20)">${clouds(228, 146, phase, '#e8eef2')}</g>
+    <circle cx="248" cy="${(20 + ph.sunY * 110).toFixed(1)}" r="${night ? 13 : 16}" fill="${ph.sun}" opacity="0.9"/>
+    ${night ? `<circle cx="243" cy="${(16 + ph.sunY * 110).toFixed(1)}" r="13" fill="${sky[0]}" opacity="0.9"/>` : ''}
+    <path d="M86 128 q 56 -22 108 -4 q 52 -20 120 6 v 36 H86 Z" fill="${phase === 'night' ? '#39485c' : '#95ae8b'}" opacity="0.8"/>
+    <path d="M86 140 q 60 -12 116 -2 q 58 -12 112 2 v 26 H86 Z" fill="${phase === 'night' ? '#2f3c4d' : '#7f9c74'}" opacity="0.75"/>
+    <g stroke="#c9d6de" stroke-width="1.4" stroke-linecap="round" opacity="0.45">
+      ${Array.from({ length: 30 }).map((_, i) => {
+        const x = 92 + ((i * 37) % 214);
+        const y = 24 + ((i * 53) % 130);
+        return `<path d="M${x} ${y} l -3 12"/>`;
+      }).join('')}
+    </g>
+    <g fill="#dfeaf2" opacity="0.5">
+      ${Array.from({ length: 12 }).map((_, i) => `<ellipse cx="${98 + ((i * 47) % 204)}" cy="${30 + ((i * 59) % 126)}" rx="${1.6 + (i % 3)}" ry="${2.4 + (i % 2) * 1.6}"/>`).join('')}
+    </g>
+    <rect x="86" y="20" width="228" height="146" rx="10" fill="none" stroke="${lightenHex(pal.wall, 0.42)}" stroke-width="8"/>
+    <rect x="92" y="26" width="216" height="134" rx="6" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.3"/>
+    <path d="M200 20 v146 M86 93 h228" stroke="${lightenHex(pal.wall, 0.42)}" stroke-width="5"/>
+  </g>
+
   <!-- curtains -->
-  <path d="M78 20 q 16 60 4 150 h -22 q 14 -74 0 -150 Z" fill="${phase === 'night' ? '#4a4f5c' : pal.detail}" opacity="0.85"/>
-  <path d="M322 20 q -16 60 -4 150 h 22 q -14 -74 0 -150 Z" fill="${phase === 'night' ? '#4a4f5c' : pal.detail}" opacity="0.85"/>
-  <!-- window seat -->
-  <rect x="70" y="166" width="260" height="12" rx="5" fill="${darkenHex(pal.floor, 0.1)}"/>
-  <rect x="82" y="178" width="236" height="26" fill="${lightenHex(pal.floor, 0.12)}" opacity="0.8"/>
-  <!-- cushion on sill -->
-  <ellipse cx="200" cy="164" rx="54" ry="12" fill="${phase === 'night' ? '#7a5f6a' : '#e2b3b8'}"/>
-  <ellipse cx="200" cy="160" rx="54" ry="11" fill="${phase === 'night' ? '#8a6b76' : '#f0cdd0'}"/>
-  <ellipse cx="200" cy="158" rx="34" ry="7" fill="${phase === 'night' ? '#96727f' : '#f8dfe1'}" opacity="0.7"/>
-  <!-- floor -->
-  <rect y="204" width="${W}" height="${H - 204}" fill="url(#nfloorG)"/>
-  <path d="M0 204h400" stroke="${darkenHex(pal.floor, 0.24)}" stroke-width="2.5"/>
-  <g opacity="0.2" stroke="${darkenHex(pal.floor, 0.35)}" stroke-width="1">
-    <path d="M0 222h400M0 242h400"/><path d="M90 204v56M220 204v56M330 204v56"/>
+  <g>
+    <path d="M74 18 q 16 60 4 148 h -22 q 14 -74 0 -148 Z" fill="${phase === 'night' ? '#4a4f5c' : pal.detail}" opacity="0.9"/>
+    <path d="M88 22 q 8 58 2 140" stroke="#000000" stroke-width="2" opacity="0.12" fill="none"/>
+    <path d="M326 18 q -16 60 -4 148 h 22 q -14 -74 0 -148 Z" fill="${phase === 'night' ? '#4a4f5c' : pal.detail}" opacity="0.9"/>
+    <path d="M312 22 q -8 58 -2 140" stroke="#000000" stroke-width="2" opacity="0.12" fill="none"/>
   </g>
+
+  <!-- window seat with a sunk cushion -->
+  <g>
+    <rect x="70" y="166" width="260" height="10" rx="4" fill="${seatLo}"/>
+    <rect x="82" y="176" width="236" height="28" fill="${seat}" opacity="0.85"/>
+    <rect x="82" y="176" width="236" height="4" fill="#ffffff" opacity="0.3"/>
+    <ellipse cx="200" cy="166" rx="58" ry="13" fill="url(#ncushG)"/>
+    <ellipse cx="200" cy="162" rx="58" ry="12" fill="${cushionC}"/>
+    <ellipse cx="200" cy="159" rx="36" ry="7" fill="#ffffff" opacity="0.35"/>
+    <path d="M150 164 q 50 10 100 0" stroke="${darkenHex(cushionA, 0.2)}" stroke-width="1.4" fill="none" opacity="0.6"/>
+    <path d="M164 170 q 36 6 72 0" stroke="${darkenHex(cushionA, 0.24)}" stroke-width="1" fill="none" opacity="0.4"/>
+  </g>
+
+  <!-- floorboards -->
+  <g>
+    <rect y="204" width="${W}" height="${H - 204}" fill="url(#nfloorG)"/>
+    <path d="M0 226 h${W} M0 246 h${W}" stroke="${seam}" stroke-width="1.4" opacity="0.45"/>
+    <g stroke="${seam}" stroke-width="1" opacity="0.34">
+      <path d="M76 204 v22 M196 204 v22 M316 204 v22"/>
+      <path d="M132 226 v20 M252 226 v20 M372 226 v20"/>
+      <path d="M54 246 v14 M174 246 v14 M294 246 v14"/>
+    </g>
+    <path d="M0 204 h${W}" stroke="${darkenHex(pal.floor, 0.4)}" stroke-width="2" opacity="0.55"/>
+  </g>
+
   <!-- rug -->
-  <ellipse cx="180" cy="240" rx="90" ry="18" fill="${pal.accent}" opacity="0.22"/>
-  <ellipse cx="180" cy="240" rx="90" ry="18" fill="none" stroke="${pal.accent}" stroke-width="2.4" opacity="0.34" stroke-dasharray="6 6"/>
+  <g>
+    ${contactShadow(180, 246, 92, 18, 0.18)}
+    <ellipse cx="180" cy="242" rx="90" ry="18" fill="${pal.accent}" opacity="0.3"/>
+    <ellipse cx="180" cy="242" rx="90" ry="18" fill="none" stroke="${pal.accent}" stroke-width="2.4" opacity="0.4" stroke-dasharray="6 6"/>
+    <ellipse cx="180" cy="242" rx="64" ry="12" fill="${lightenHex(pal.accent, 0.5)}" opacity="0.24"/>
+  </g>
+
   <!-- lamp -->
   <g>
-    <circle cx="348" cy="150" r="50" fill="url(#nlampG)"/>
-    <path d="M348 150v66" stroke="${darkenHex(pal.floor, 0.3)}" stroke-width="4"/>
+    ${contactShadow(348, 218, 18, 4.5, 0.22)}
+    <path d="M348 150 v66" stroke="${darkenHex(pal.floor, 0.3)}" stroke-width="4"/>
     <ellipse cx="348" cy="216" rx="18" ry="5" fill="${darkenHex(pal.floor, 0.3)}"/>
-    <path d="M330 150h36l-5 -26h-26 Z" fill="${night ? '#ffe6a8' : '#f5e7c4'}" opacity="0.95"/>
-    <path d="M330 150h36" stroke="${darkenHex(pal.floor, 0.2)}" stroke-width="2"/>
+    <path d="M330 150 h36 l-5 -26 h-26 Z" fill="${lampOn ? '#ffe6a8' : '#f5e7c4'}" opacity="0.95"/>
+    <path d="M330 150 h36" stroke="${darkenHex(pal.floor, 0.2)}" stroke-width="2"/>
+    <path d="M335 131 q 13 -4 26 0" stroke="#fff8e6" stroke-width="1.2" fill="none" opacity="0.5"/>
   </g>
-  <!-- books -->
+
+  <!-- books and a mug -->
   <g>
-    <rect x="34" y="228" width="30" height="7" rx="2" fill="${pal.accent}" opacity="0.85"/>
-    <rect x="37" y="221" width="26" height="7" rx="2" fill="#8b7bb8" opacity="0.85"/>
-    <rect x="40" y="214" width="22" height="7" rx="2" fill="${pal.detail}" opacity="0.85"/>
+    <rect x="34" y="228" width="30" height="7" rx="2" fill="${pal.accent}" opacity="0.9"/>
+    <rect x="37" y="221" width="26" height="7" rx="2" fill="#8b7bb8" opacity="0.9"/>
+    <rect x="40" y="214" width="22" height="7" rx="2" fill="${pal.detail}" opacity="0.9"/>
+    <rect x="34" y="228" width="30" height="2" rx="1" fill="#ffffff" opacity="0.25"/>
   </g>
-  <!-- mug on the sill -->
   <g>
     <rect x="290" y="150" width="18" height="16" rx="4" fill="#f2ead8"/>
     <path d="M308 154 q 8 2 0 9" stroke="#f2ead8" stroke-width="3" fill="none"/>
     <ellipse cx="299" cy="150" rx="9" ry="2.6" fill="#c9a88a"/>
+    <path d="M296 145 q -4 -7 2 -11 M302 145 q 4 -8 -1 -12" stroke="#ffffff" stroke-width="1.4" fill="none" opacity="${lampOn ? 0.3 : 0.18}"/>
   </g>
   ${seasonDecor('nook', season, phase)}
+  <rect width="${W}" height="${H}" fill="url(#nmoonG)"/>
+  <circle cx="348" cy="176" r="72" fill="url(#nlampG)"/>
   <rect width="${W}" height="${H}" fill="url(#nnightVig)"/>
   `;
 }
@@ -603,29 +931,6 @@ export function sceneSVG(sceneId, phase, season) {
   return `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 }
 
-function hexToRgb(h) {
-  const s = h.replace('#', '');
-  const v = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
-  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
-}
-function rgbToHex(r, g, b) {
-  const f = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
-  return `#${f(r)}${f(g)}${f(b)}`;
-}
-function lightenHex(c, t) {
-  const [r, g, b] = hexToRgb(c);
-  return rgbToHex(r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t);
-}
-function darkenHex(c, t) {
-  const [r, g, b] = hexToRgb(c);
-  return rgbToHex(r * (1 - t), g * (1 - t), b * (1 - t));
-}
-function mixHex(a, b, t) {
-  const [r1, g1, b1] = hexToRgb(a);
-  const [r2, g2, b2] = hexToRgb(b);
-  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
-}
-
 /* small adventure spot illustrations */
 export function spotArt(spotId, phase = 'day') {
   const night = phase === 'night';
@@ -640,24 +945,38 @@ export function spotArt(spotId, phase = 'day') {
   const skyBot = night ? '#4a5a72' : dusk ? mixHex(tint, '#f3cfae', 0.6) : lightenHex(tint, 0.78);
   let detail = '';
   if (spotId === 'meadow') {
-    detail = `<path d="M0 74 q 40 -16 88 -2 q 44 -18 96 4 v 22 H0 Z" fill="${darkenHex(tint, 0.16)}"/>
-      <g stroke="${darkenHex(tint, 0.3)}" stroke-width="1.4" opacity="0.6"><path d="M20 96v-10M44 98v-14M70 96v-8M140 96v-12M164 98v-9"/></g>
-      <circle cx="150" cy="46" r="7" fill="${night ? '#dfe7f2' : '#f7d98a'}" opacity="0.9"/>`;
+    detail = `<ellipse cx="150" cy="88" rx="46" ry="16" fill="${darkenHex(tint, 0.12)}" opacity="0.75"/>
+      <path d="M0 74 q 40 -16 88 -2 q 44 -18 96 4 v 22 H0 Z" fill="${darkenHex(tint, 0.16)}"/>
+      <g stroke="${darkenHex(tint, 0.34)}" stroke-width="1.4" opacity="0.65"><path d="M20 96v-10M24 96v-7M44 98v-14M48 98v-9M70 96v-8M140 96v-12M144 96v-8M164 98v-9"/></g>
+      <g fill="${night ? '#8a6a7a' : '#f7d98a'}"><circle cx="34" cy="88" r="2.4"/><circle cx="120" cy="90" r="2.2"/><circle cx="176" cy="86" r="2.6"/></g>
+      <circle cx="150" cy="42" r="16" fill="${night ? '#dfe7f2' : '#f7d98a'}" opacity="0.18"/>
+      <circle cx="150" cy="42" r="7" fill="${night ? '#dfe7f2' : '#f7d98a'}" opacity="0.9"/>`;
   } else if (spotId === 'creekside') {
     detail = `<path d="M0 62 q 50 10 100 0 q 50 -10 100 0 v 34 H0 Z" fill="${darkenHex(tint, 0.24)}"/>
       <path d="M0 78 q 40 8 96 0 q 56 -8 104 2" stroke="${night ? '#7f95a8' : '#e8f4fa'}" stroke-width="5" fill="none" opacity="0.7"/>
+      <path d="M8 74 q 30 5 62 1 M120 82 q 26 4 52 0" stroke="${night ? '#6a8094' : '#ffffff'}" stroke-width="1.6" fill="none" opacity="0.5"/>
       <ellipse cx="40" cy="70" rx="9" ry="4" fill="${night ? '#4a5a6a' : '#cfd8dd'}"/>
-      <ellipse cx="120" cy="74" rx="7" ry="3.4" fill="${night ? '#4a5a6a' : '#cfd8dd'}"/>`;
+      <ellipse cx="120" cy="74" rx="7" ry="3.4" fill="${night ? '#4a5a6a' : '#cfd8dd'}"/>
+      <path d="M164 46 q 0 -10 -6 -14 M164 48 q 5 -9 10 -12" stroke="${darkenHex(tint, 0.36)}" stroke-width="2" fill="none"/>
+      <ellipse cx="176" cy="40" rx="7" ry="3.6" fill="${darkenHex(tint, 0.2)}" transform="rotate(22 176 40)"/>`;
   } else if (spotId === 'oldorchard') {
-    detail = `<path d="M26 78v-24" stroke="${darkenHex(tint, 0.42)}" stroke-width="6" stroke-linecap="round"/>
+    detail = `<path d="M26 80v-26" stroke="${darkenHex(tint, 0.42)}" stroke-width="6" stroke-linecap="round"/>
+      <path d="M26 60 q -10 -8 -16 -16 M26 64 q 10 -6 16 -14" stroke="${darkenHex(tint, 0.42)}" stroke-width="2.6" fill="none"/>
       <circle cx="26" cy="46" r="20" fill="${darkenHex(tint, 0.18)}"/>
       <circle cx="46" cy="54" r="14" fill="${darkenHex(tint, 0.1)}"/>
+      <circle cx="10" cy="54" r="12" fill="${darkenHex(tint, 0.24)}"/>
+      <circle cx="32" cy="36" r="8" fill="${lightenHex(tint, 0.12)}" opacity="0.6"/>
       <circle cx="34" cy="88" r="4.4" fill="#c96b4a" opacity="0.85"/>
-      <circle cx="52" cy="92" r="3.6" fill="#c96b4a" opacity="0.7"/>`;
+      <circle cx="52" cy="92" r="3.6" fill="#c96b4a" opacity="0.7"/>
+      <circle cx="16" cy="90" r="3" fill="#d99a3a" opacity="0.7"/>
+      <ellipse cx="34" cy="96" rx="34" ry="6" fill="${darkenHex(tint, 0.3)}" opacity="0.4"/>`;
   } else if (spotId === 'hilltop') {
     detail = `<path d="M0 70 q 30 -24 62 -10 q 26 -20 54 2 q 30 -14 84 8 v 26 H0 Z" fill="${darkenHex(tint, 0.2)}"/>
+      <path d="M0 82 q 44 -10 88 2 q 54 -10 112 4 v 14 H0 Z" fill="${darkenHex(tint, 0.3)}" opacity="0.7"/>
       <rect x="112" y="58" width="52" height="4" rx="2" fill="${darkenHex(tint, 0.42)}"/>
       <path d="M120 62v14M156 62v14" stroke="${darkenHex(tint, 0.42)}" stroke-width="3"/>
+      <path d="M118 54 q 20 -6 40 0" stroke="${darkenHex(tint, 0.42)}" stroke-width="1.6" fill="none"/>
+      <circle cx="42" cy="34" r="16" fill="${night ? '#dfe7f2' : '#f7d98a'}" opacity="0.16"/>
       <circle cx="42" cy="34" r="9" fill="${night ? '#dfe7f2' : '#f7d98a'}"/>`;
   } else {
     detail = `<path d="M0 74 q 60 -14 110 0 q 50 -10 90 4 v 22 H0 Z" fill="${darkenHex(tint, 0.18)}"/>`;
@@ -669,5 +988,7 @@ export function spotArt(spotId, phase = 'day') {
     <rect width="200" height="100" fill="url(#sa${spotId})"/>
     ${night ? `<circle cx="42" cy="26" r="9" fill="#f2ecd8" opacity="0.9"/><circle cx="38" cy="23" r="9" fill="${skyTop}"/>` : ''}
     ${detail}
+    <rect width="200" height="100" fill="${night ? '#1d2434' : '#000000'}" opacity="${night ? 0.12 : 0}"/>
   </svg>`;
 }
+

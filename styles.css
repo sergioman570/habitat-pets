@@ -547,24 +547,41 @@ input[type="time"].input {
 /* ---------- pet art stage ---------- */
 .stage {
   position: relative;
-  border-radius: var(--r-lg);
+  border-radius: 20px;
   overflow: hidden;
   isolation: isolate;
-  background: linear-gradient(180deg, #dfe9ef, #f0e7d6);
-  box-shadow: var(--shadow-md), inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  background: linear-gradient(180deg, #e6dcc8, #d9c8a9);
+  box-shadow:
+    0 0 0 1px rgba(74, 58, 40, 0.16),
+    0 2px 0 rgba(255, 255, 255, 0.5) inset,
+    0 10px 22px -14px rgba(58, 40, 24, 0.5),
+    0 28px 60px -34px rgba(58, 40, 24, 0.55);
   touch-action: manipulation;
 }
+/* a vignette and a warm inner border sit behind the pet, so the room reads
+   as a lit place rather than a flat picture */
 .stage::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
-  box-shadow: inset 0 -28px 40px -24px rgba(50, 36, 22, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-  z-index: 3;
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 250, 241, 0.34),
+    inset 0 0 0 4px rgba(74, 58, 40, 0.12),
+    inset 0 -44px 54px -34px rgba(50, 36, 22, 0.42),
+    inset 0 34px 46px -38px rgba(255, 246, 224, 0.5);
+  z-index: 1;
 }
 .stage svg { display: block; width: 100%; height: auto; }
 .stage__layer { transition: opacity 500ms ease; }
+
+/* dust drifting in the window light */
+.scene-mote { animation: scene-mote 7s ease-in-out infinite; }
+@keyframes scene-mote {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(5px, -14px); }
+}
 
 .pet-svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .pet-svg .pet-body { transform-origin: 50% 100%; }
@@ -1880,3 +1897,157 @@ html.is-reduced-motion *, html.is-reduced-motion *::before, html.is-reduced-moti
 }
 html.is-reduced-motion .pet-wrap.is-cozy .pet-svg { transform: translateY(12px) rotate(-4deg) scale(0.98, 0.94); }
 html.is-reduced-motion .pet-wrap[data-behaviour="doze"] .pet-svg { transform: translateY(2.4px) scale(1, 0.972) rotate(-1deg); }
+
+/* ---------- art pass: room, pet and chrome ---------------------------------
+   The game is a warm, hand-made thing, so every surface is layered: paper
+   under the cards, painted wood around the room, soft light on the pet. */
+
+body {
+  background-image:
+    radial-gradient(ellipse at 14% -6%, rgba(232, 176, 75, 0.18), transparent 46%),
+    radial-gradient(ellipse at 92% 0%, rgba(127, 169, 196, 0.16), transparent 42%),
+    radial-gradient(ellipse at 50% 108%, rgba(201, 107, 74, 0.11), transparent 62%),
+    linear-gradient(180deg, #fcf7ee 0%, #f6eedf 52%, #efe4d2 100%);
+}
+
+.topbar {
+  background: linear-gradient(180deg, rgba(252, 247, 238, 0.97), rgba(247, 240, 229, 0.94));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) inset, 0 6px 18px -14px rgba(58, 40, 24, 0.6);
+}
+.avatar-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 250, 241, 0.95);
+  background: radial-gradient(circle at 38% 28%, #fffdf7, #e8d9bf);
+  box-shadow: 0 0 0 1px rgba(74, 58, 40, 0.16), 0 3px 10px -4px rgba(58, 40, 24, 0.35);
+}
+.topbar__title { letter-spacing: -0.02em; }
+
+.tabbar {
+  background: linear-gradient(180deg, rgba(255, 252, 245, 0.98), rgba(248, 241, 230, 0.98));
+  box-shadow: 0 -1px 0 rgba(74, 58, 40, 0.12), 0 -10px 24px -16px rgba(58, 40, 24, 0.5);
+}
+.tab { border-radius: 14px; }
+.tab .gl { transition: transform 180ms ease, color 180ms ease; }
+.tab.is-on { background: linear-gradient(180deg, rgba(201, 107, 74, 0.16), rgba(201, 107, 74, 0.06)); box-shadow: inset 0 0 0 1px rgba(201, 107, 74, 0.18); }
+.tab.is-on .gl { color: var(--clay-deep); transform: translateY(-1px) scale(1.04); }
+
+.card {
+  background: linear-gradient(180deg, #fffdf7 0%, var(--paper) 58%, #fbf4e9 100%);
+  border: 1px solid rgba(74, 58, 40, 0.12);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.8) inset,
+    0 2px 5px rgba(58, 50, 40, 0.05),
+    0 16px 32px -22px rgba(58, 40, 24, 0.4);
+}
+
+.btn--primary {
+  background: linear-gradient(180deg, #e08a62 0%, #c96b4a 55%, #b85b38 100%);
+  box-shadow: 0 2px 0 rgba(140, 70, 38, 0.55), 0 8px 18px -8px rgba(201, 107, 74, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.btn--sage {
+  background: linear-gradient(180deg, #93b07f 0%, #7d9a6b 60%, #6f8c5e 100%);
+  box-shadow: 0 2px 0 rgba(76, 100, 64, 0.5), 0 8px 18px -10px rgba(92, 120, 80, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.btn--ghost { background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 250, 241, 0.5)); }
+
+.carebtn {
+  border-radius: 16px;
+  padding: 9px 4px 8px;
+  background: linear-gradient(180deg, #fffdf8 0%, var(--paper) 62%, #f8f1e5 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 2px 4px rgba(58, 40, 24, 0.06), 0 10px 18px -14px rgba(58, 40, 24, 0.4);
+  transition: transform 120ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.carebtn:active { transform: scale(0.94); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1px 2px rgba(58, 40, 24, 0.1); }
+.carebtn svg {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, #fffaf2, #f1e2cc);
+  box-shadow: inset 0 0 0 1px rgba(74, 58, 40, 0.1), 0 1px 2px rgba(74, 58, 40, 0.12);
+}
+.carebtn--feed svg { background: radial-gradient(circle at 32% 26%, #fff7ea, #f7e0c4); }
+.carebtn--water svg { background: radial-gradient(circle at 32% 26%, #f4fbff, #d9ecf7); }
+.carebtn--groom svg { background: radial-gradient(circle at 32% 26%, #f8fdf2, #e0ecd3); }
+.carebtn--play svg { background: radial-gradient(circle at 32% 26%, #fff9e6, #f7e7bd); }
+.carebtn--train svg { background: radial-gradient(circle at 32% 26%, #fff3f4, #f6dde0); }
+.carebtn--sleep svg { background: radial-gradient(circle at 32% 26%, #f5f4ff, #e2ddf0); }
+.carebtn--contest svg { background: radial-gradient(circle at 32% 26%, #fff6ea, #f3e0c2); }
+.carebtn--adventure svg { background: radial-gradient(circle at 32% 26%, #f3f9fb, #dbe8ec); }
+.carebtn.is-urgent { border-color: rgba(201, 107, 74, 0.5); box-shadow: 0 0 0 1px rgba(201, 107, 74, 0.2) inset, 0 6px 16px -10px rgba(201, 107, 74, 0.6); }
+.carebtn__dot { width: 7px; height: 7px; box-shadow: 0 0 0 2px rgba(255, 250, 241, 0.9); top: 7px; right: 8px; }
+
+.pet-wrap { filter: drop-shadow(0 8px 12px rgba(38, 26, 14, 0.2)); }
+.pet-hero { margin-bottom: 6px; }
+.pet-hero__name {
+  padding: 46px 16px 14px;
+  background: linear-gradient(180deg, rgba(26, 19, 12, 0) 0%, rgba(26, 19, 12, 0.18) 40%, rgba(26, 19, 12, 0.52) 82%, rgba(26, 19, 12, 0.66) 100%);
+}
+.pet-hero__name span {
+  font-size: 26px;
+  letter-spacing: -0.025em;
+  text-shadow: 0 2px 10px rgba(18, 12, 6, 0.7);
+}
+.pet-hero__name .chip { box-shadow: 0 1px 3px rgba(20, 14, 8, 0.25); }
+.pet-hero__badges .chip { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.pet-hero__bubble {
+  border: 1px solid rgba(74, 58, 40, 0.1);
+  border-radius: 18px;
+  border-bottom-left-radius: 6px;
+  padding: 10px 15px;
+  font-size: 14px;
+  box-shadow: 0 2px 6px rgba(40, 30, 18, 0.1), 0 14px 28px -18px rgba(40, 30, 18, 0.45);
+}
+
+.meter__track { background: rgba(74, 58, 40, 0.1); box-shadow: inset 0 1px 2px rgba(58, 40, 24, 0.12); }
+.meter__fill::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06) 55%, transparent); }
+
+.listrow {
+  background: linear-gradient(180deg, #fffdf7, var(--paper));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.85) inset, 0 6px 14px -12px rgba(58, 40, 24, 0.5);
+}
+.listrow__ic { background: linear-gradient(180deg, #fffaf1, #efe4d2); box-shadow: inset 0 0 0 1px rgba(74, 58, 40, 0.08); }
+
+.modal {
+  background: linear-gradient(180deg, #fffdf8, var(--paper) 35%, #fbf5ea 100%);
+  box-shadow: 0 -2px 0 rgba(255, 255, 255, 0.6) inset, var(--shadow-lg);
+}
+.modal__grip { background: rgba(74, 58, 40, 0.22); }
+
+.chip { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset; }
+.judge-row, .encounter, .advcard, .petcard, .bookslot, .photo-card, .routine-step {
+  background: linear-gradient(180deg, #fffdf8, var(--paper));
+}
+.petcard { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 8px 16px -14px rgba(58, 40, 24, 0.45); }
+.bookslot { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 6px 12px -12px rgba(58, 40, 24, 0.4); }
+.herbarium-specimen__art { background: linear-gradient(180deg, #f3ead9, #e8dcc6); }
+
+@media (max-width: 380px) {
+  .carebtn svg { width: 28px; height: 28px; padding: 5px; }
+  .pet-hero__name span { font-size: 21px; }
+}
+
+/* the room waiting for its first pet */
+.welcome-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: radial-gradient(120% 110% at 50% 38%, rgba(30, 22, 14, 0.32), rgba(24, 17, 10, 0.62));
+}
+.welcome-card { text-align: center; color: #fff9ef; max-width: 300px; }
+.welcome-card .empty__ic { color: #ffe3bf; opacity: 0.95; margin: 0 auto 4px; }
+.welcome-card h3 {
+  color: #fffaf1;
+  font-family: var(--font-display);
+  font-size: 23px;
+  letter-spacing: -0.02em;
+  margin-bottom: 7px;
+  text-shadow: 0 2px 12px rgba(18, 12, 6, 0.65);
+}
+.welcome-card p { font-size: 13px; line-height: 1.5; margin: 0 0 16px; color: rgba(255, 249, 239, 0.92); }
+.welcome-card .btn { min-width: 180px; }
