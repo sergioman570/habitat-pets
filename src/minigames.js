@@ -609,13 +609,41 @@ export function mountFind(wrap, opts = {}) {
   function draw() {
     ctx.clearRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#d7e8d0');
-    g.addColorStop(1, '#b9cc9d');
+    g.addColorStop(0, '#cfe3cb');
+    g.addColorStop(1, '#b6c998');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    // scattered stones
+    // a strip of sky and far hills behind the meadow
+    const sky2 = ctx.createLinearGradient(0, 0, 0, h * 0.22);
+    sky2.addColorStop(0, '#bfe0ee');
+    sky2.addColorStop(1, '#ecf2e0');
+    ctx.fillStyle = sky2;
+    ctx.fillRect(0, 0, w, h * 0.22);
+    const hx = w * 0.82, hy = h * 0.07, hr = h * 0.045;
+    ellipse(ctx, hx, hy, hr, hr, '#fff3cc');
+    ctx.fillStyle = '#b9d09c';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.2);
+    ctx.quadraticCurveTo(w * 0.26, h * 0.1, w * 0.52, h * 0.19);
+    ctx.quadraticCurveTo(w * 0.8, h * 0.26, w, h * 0.14);
+    ctx.lineTo(w, h * 0.24);
+    ctx.lineTo(0, h * 0.24);
+    ctx.fill();
+    ctx.fillStyle = '#a3c086';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.23);
+    ctx.quadraticCurveTo(w * 0.34, h * 0.16, w * 0.66, h * 0.23);
+    ctx.quadraticCurveTo(w * 0.84, h * 0.26, w, h * 0.2);
+    ctx.lineTo(w, h * 0.26);
+    ctx.lineTo(0, h * 0.26);
+    ctx.fill();
+    // scattered stones and meadow flowers
     for (let i = 0; i < 12; i++) {
       ellipse(ctx, (i * 97) % w, h * 0.9 - ((i * 41) % 20), 6 + (i % 3) * 2, 3.4, 'rgba(150,150,140,0.28)');
+    }
+    for (const [fx, fy, fc] of [[0.08, 0.36, '#f7d98a'], [0.94, 0.46, '#f2b6c4'], [0.5, 0.3, '#fffdf4'], [0.03, 0.62, '#f2b6c4'], [0.97, 0.72, '#f7d98a']]) {
+      ellipse(ctx, w * fx, h * fy, 3, 3, fc);
+      ellipse(ctx, w * fx, h * fy, 1, 1, '#e8b04b');
     }
     const wiggle = Math.sin(state.t * 0.4) * 0.5 + 0.5;
     for (let i = 0; i < COLS * ROWS; i++) {
@@ -793,25 +821,61 @@ export function mountWeave(wrap, opts = {}) {
   function draw() {
     ctx.clearRect(0, 0, w, h);
     const sky = ctx.createLinearGradient(0, 0, 0, h * 0.3);
-    sky.addColorStop(0, '#bfe0ee');
-    sky.addColorStop(1, '#e6f0dc');
+    sky.addColorStop(0, '#b6dbee');
+    sky.addColorStop(0.7, '#e4efe0');
+    sky.addColorStop(1, '#f1e6cb');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h * 0.3);
-    // lane
+    // the showground beyond the course: low sun, hills, a hedge
+    const sx = w * 0.84, sy = h * 0.1, sr = h * 0.06;
+    const gl = ctx.createRadialGradient(sx, sy, sr * 0.4, sx, sy, sr * 3.4);
+    gl.addColorStop(0, 'rgba(255,238,186,0.75)');
+    gl.addColorStop(1, 'rgba(255,238,186,0)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(sx - sr * 3.4, sy - sr * 3.4, sr * 6.8, sr * 6.8);
+    ellipse(ctx, sx, sy, sr, sr, '#fff3cc');
+    ctx.fillStyle = '#b9d09c';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.2);
+    ctx.quadraticCurveTo(w * 0.24, h * 0.12, w * 0.5, h * 0.19);
+    ctx.quadraticCurveTo(w * 0.76, h * 0.26, w, h * 0.15);
+    ctx.lineTo(w, h * 0.3);
+    ctx.lineTo(0, h * 0.3);
+    ctx.fill();
+    const hr = w / 22;
+    ctx.fillStyle = '#84a869';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const hx = (i + 0.5) * (w / 10);
+      ctx.moveTo(hx + hr, h * 0.25);
+      ctx.arc(hx, h * 0.25, hr, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    for (let i = 0; i < 10; i++) {
+      const hx = (i + 0.5) * (w / 10);
+      ellipse(ctx, hx - hr * 0.3, h * 0.25 - hr * 0.32, hr * 0.42, hr * 0.3, 'rgba(160,196,130,0.5)');
+    }
+    // the course itself: mown grass with rope lane lines
     const grd = ctx.createLinearGradient(0, h * 0.25, 0, h);
-    grd.addColorStop(0, '#c9d9a6');
-    grd.addColorStop(1, '#b1c78a');
+    grd.addColorStop(0, '#c6d7a0');
+    grd.addColorStop(0.5, '#bcd091');
+    grd.addColorStop(1, '#a9c07e');
     ctx.fillStyle = grd;
     ctx.fillRect(0, h * 0.25, w, h * 0.75);
-    // lane lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 6; i++) ctx.fillRect(0, h * 0.25 + i * (h * 0.125), w, h * 0.0625);
+    ctx.fillStyle = 'rgba(90,120,70,0.2)';
+    ctx.fillRect(0, h * 0.25, w, h * 0.012);
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 2;
+    ctx.setLineDash([10, 12]);
     for (let i = 1; i < LANES; i++) {
       ctx.beginPath();
       ctx.moveTo((w / LANES) * i, h * 0.25);
       ctx.lineTo((w / LANES) * i, h);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
     // scrolling texture
     const scroll = (state.dist * 5) % 40;
     ctx.strokeStyle = 'rgba(120,150,95,0.18)';
