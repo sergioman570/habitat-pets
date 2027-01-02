@@ -627,7 +627,7 @@ function homeScene(pal, phase, season, decor) {
   </g>
 
   <rect width="${W}" height="${H}" fill="url(#warmG)"/>
-  <rect width="${W}" height="${H}" fill="${night ? '#1b2436' : dusk ? '#3a2a1a' : '#000000'}" opacity="${night ? 0.2 : dusk ? 0.08 : 0}"/>
+  <rect width="${W}" height="${H}" fill="${night ? '#1b2436' : dusk ? '#3a2a1a' : '#000000'}" opacity="${night ? 0.18 : dusk ? 0.04 : 0}"/>
   <circle cx="352" cy="196" r="66" fill="url(#lampG)"/>
   <rect width="${W}" height="${H}" fill="url(#nightVig)"/>
   `;

@@ -106,7 +106,7 @@ export function homeScreen(ctx) {
       <div class="stage" id="stage" style="aspect-ratio:400/260">
         ${sceneSVG(pet.home?.scene || 'home', phase, E.seasonState(pet).id, E.decorList(pet))}
         <div class="pet-wrap mood-${mood}${cozy ? ' is-cozy' : ''}" id="pet-wrap" role="button" tabindex="0" aria-label="Pet ${esc(pet.name)}" data-behaviour="${esc(behaviour)}" data-facing="${esc(brain.facing || 'front')}"
-             style="position:absolute;left:50%;bottom:2%;width:52%;z-index:2">
+             style="position:absolute;left:50%;bottom:1%;width:47%;z-index:2">
           <div class="pet-turn">
             ${petSVG(breedById(pet.breed), {
               stageId: pet.stage,
@@ -168,11 +168,11 @@ export function homeScreen(ctx) {
       ${careButton('adventure', 'map', 'Adventure', false)}
     </div>
 
-    <div class="row wrap" style="gap:6px;margin-top:10px">
-      <button class="btn btn--ghost btn--sm grow" data-act="pet">${icon('hand')} Pet</button>
-      <button class="btn btn--ghost btn--sm grow" data-act="walk">${icon('walk')} Walk</button>
-      <button class="btn btn--ghost btn--sm grow" data-act="lie">${icon('bed')} Lie</button>
-      <button class="btn btn--ghost btn--sm grow" data-act="photo">${icon('camera')} Photo</button>
+    <div class="quickbar">
+      <button class="btn btn--ghost btn--sm" data-act="pet">${icon('hand')} Pet</button>
+      <button class="btn btn--ghost btn--sm" data-act="walk">${icon('walk')} Walk</button>
+      <button class="btn btn--ghost btn--sm" data-act="lie">${icon('bed')} Lie</button>
+      <button class="btn btn--ghost btn--sm" data-act="photo">${icon('camera')} Photo</button>
       <button class="btn btn--ghost btn--sm" data-act="scenes" aria-label="Scenes">${icon('leaf')} Scenes</button>
       <button class="btn btn--ghost btn--sm" data-act="decorate" aria-label="Decorate the room">${icon('lamp')} Decorate</button>
     </div>

@@ -44,9 +44,9 @@ function luminance(c) {
 }
 function outlineFor(c) {
   const l = luminance(c);
-  if (l < 0.32) return lighten(c, 0.42);
-  if (l > 0.74) return darken(c, 0.46);
-  return darken(c, 0.32);
+  if (l < 0.32) return lighten(c, 0.34);
+  if (l > 0.74) return darken(c, 0.44);
+  return darken(c, 0.3);
 }
 
 /* ---------------------------------------------------------------- gradients */
@@ -74,49 +74,31 @@ function stageShape(stageId) {
 /* Anchored to the right hip of the seated body, drawn behind it. */
 function tailFor(build, coat) {
   const t = build.tail || 'wag';
-  const col = coat.mark ? darken(coat.mark, 0.08) : darken(coat.base, 0.1);
-  const light = lighten(col, 0.24);
-  const edge = outlineFor(col);
-  const base = 'M 124 160';
-  const wrap = (inner) => `<g class="tail-wag" style="transform-origin:124px 160px">${inner}</g>`;
+  const col = coat.shade ? mix(coat.shade, coat.base, 0.45) : darken(coat.base, 0.1);
+  const light = lighten(col, 0.28);
+  const tip = lighten(coat.belly || col, 0.04);
+  const base = 'M126 168';
+  const wrap = (inner) => `<g class="tail-wag" style="transform-origin:126px 168px">${inner}</g>`;
+  const s = (d, width, colour, op = 1) => `<path d="${d}" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" fill="none" opacity="${op}"/>`;
 
   if (t === 'fluff') {
-    return wrap(`
-      <path d="${base} C 150 160 164 138 160 114 C 158 98 146 92 138 100 C 130 110 138 122 148 124"
-        stroke="${col}" stroke-width="21" stroke-linecap="round" fill="none"/>
-      <path d="${base} C 150 160 164 138 160 114 C 158 98 146 92 138 100"
-        stroke="${edge}" stroke-width="1.4" stroke-linecap="round" fill="none" opacity="0.35"/>
-      <path d="${base} C 150 158 161 138 158 118" stroke="${light}" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.55"/>`);
+    return wrap(`${s(`${base} C 146 172 162 158 160 138`, 16, col)}${s(`${base} C 146 172 162 158 160 138`, 6, light, 0.5)}
+      <circle cx="160" cy="136" r="10" fill="${col}"/><circle cx="157" cy="133" r="5" fill="${light}" opacity="0.6"/>`);
   }
   if (t === 'feather') {
-    return wrap(`
-      <path d="${base} C 148 156 158 132 154 108" stroke="${col}" stroke-width="13" stroke-linecap="round" fill="none"/>
-      <path d="M146 124 q 16 -6 18 10 q -14 10 -20 -2 Z" fill="${light}" opacity="0.6"/>
-      <path d="M150 138 q 14 -4 15 9 q -12 8 -17 -1 Z" fill="${light}" opacity="0.45"/>`);
+    return wrap(`${s(`${base} C 146 170 158 156 156 140`, 10, col)}${s(`${base} C 146 170 158 156 156 140`, 4, light, 0.5)}
+      <path d="M150 146 q 12 -6 16 4 q -10 8 -18 2 Z" fill="${tip}" opacity="0.85"/>`);
   }
   if (t === 'ring') {
-    return wrap(`
-      <path d="${base} C 152 160 168 142 164 120 C 160 104 140 102 136 116 C 132 130 146 136 154 128"
-        stroke="${col}" stroke-width="9" stroke-linecap="round" fill="none"/>
-      <path d="${base} C 152 160 168 142 164 120" stroke="${light}" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.45"/>
-      <circle cx="154" cy="128" r="3" fill="${light}" opacity="0.5"/>`);
+    return wrap(`${s(`${base} C 146 172 164 160 162 142 C 160 130 146 130 144 140 C 142 150 152 152 158 146`, 8, col)}${s(`${base} C 146 172 164 160 162 142`, 3, light, 0.45)}`);
   }
   if (t === 'whip') {
-    return wrap(`
-      <path d="${base} C 146 160 158 144 158 122" stroke="${col}" stroke-width="8" stroke-linecap="round" fill="none"/>
-      <circle cx="158" cy="120" r="4.4" fill="${col}"/>
-      <circle cx="156.6" cy="118.6" r="1.6" fill="${light}" opacity="0.6"/>`);
+    return wrap(`${s(`${base} C 142 170 154 158 154 142`, 7, col)}<circle cx="154" cy="141" r="4.4" fill="${col}"/><circle cx="152.6" cy="139.6" r="1.6" fill="${light}" opacity="0.6"/>`);
   }
   if (t === 'curl') {
-    return wrap(`
-      <path d="${base} C 144 160 152 142 148 128 C 142 116 132 120 132 130 C 132 142 146 144 148 132"
-        stroke="${col}" stroke-width="10" stroke-linecap="round" fill="none"/>
-      <path d="${base} C 144 160 152 142 148 128" stroke="${light}" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.4"/>`);
+    return wrap(`${s(`${base} C 142 172 152 158 148 144 C 143 134 133 138 134 147 C 135 157 146 158 148 148`, 9, col)}${s(`${base} C 142 172 152 158 148 144`, 3, light, 0.4)}`);
   }
-  return wrap(`
-    <path d="${base} C 150 158 160 136 154 112" stroke="${col}" stroke-width="12" stroke-linecap="round" fill="none"/>
-    <path d="${base} C 150 158 160 136 154 112" stroke="${light}" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.45"/>
-    <circle cx="154" cy="112" r="6" fill="${light}" opacity="0.5"/>`);
+  return wrap(`${s(`${base} C 144 170 154 158 152 142`, 10, col)}${s(`${base} C 144 170 154 158 152 142`, 3.4, light, 0.45)}<circle cx="152" cy="140" r="5" fill="${tip}" opacity="0.8"/>`);
 }
 
 /* ---------------------------------------------------------------- markings */
@@ -357,13 +339,24 @@ function earsMarkup(build, coat, opts, SID) {
       <path d="M82 ${54 - h} l -4 -8 M75 ${58 - h * 0.8} l -6 -3 M118 ${54 - h} l 4 -8 M125 ${58 - h * 0.8} l 6 -3"
         stroke="${lighten(base, 0.55)}" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>`;
   }
-  const h = 36 * k;
-  return `<path d="M72 56 C68 32 78 ${22 - h} 86 ${26 - h} C96 ${34 - h * 0.5} 100 44 98 56 Z"
+  const cat = build.face === 'cat';
+  if (cat) {
+    const h = 34 * k;
+    return `<path d="M72 60 C68 42 72 ${30 - h * 0.2} 78 ${26 - h * 0.2} C90 ${32 - h * 0.1} 96 46 96 60 Z"
+        fill="${fill}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M128 60 C132 42 128 ${30 - h * 0.2} 122 ${26 - h * 0.2} C110 ${32 - h * 0.1} 104 46 104 60 Z"
+        fill="${fill}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M78 56 C75 44 79 36 82 32 C88 37 92 48 92 56 Z" fill="${inner}" opacity="0.78"/>
+      <path d="M122 56 C125 44 121 36 118 32 C112 37 108 48 108 56 Z" fill="${inner}" opacity="0.78"/>`;
+  }
+  /* dog ears: shorter, broader, tipped a little outward */
+  const h = 26 * k;
+  return `<path d="M82 58 C74 48 68 ${50 - h} 68 ${58 - h} C80 ${54 - h} 92 46 96 58 Z"
       fill="${fill}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="M128 56 C132 32 122 ${22 - h} 114 ${26 - h} C104 ${34 - h * 0.5} 100 44 102 56 Z"
+    <path d="M118 58 C126 48 132 ${50 - h} 132 ${58 - h} C120 ${54 - h} 108 46 104 58 Z"
       fill="${fill}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="M78 52 C76 40 80 ${32 - h * 0.7} 84 ${34 - h * 0.7} C90 ${40 - h * 0.3} 93 47 92 54 Z" fill="${inner}" opacity="0.76"/>
-    <path d="M122 52 C124 40 120 ${32 - h * 0.7} 116 ${34 - h * 0.7} C110 ${40 - h * 0.3} 107 47 108 54 Z" fill="${inner}" opacity="0.76"/>`;
+    <path d="M84 54 C79 48 75 ${56 - h} 75 ${60 - h} C83 ${57 - h} 88 52 91 55 Z" fill="${inner}" opacity="0.8"/>
+    <path d="M116 54 C121 48 125 ${56 - h} 125 ${60 - h} C117 ${57 - h} 112 52 109 55 Z" fill="${inner}" opacity="0.8"/>`;
 }
 
 /* ---------------------------------------------------------------- the pet */
@@ -453,7 +446,7 @@ export function petSVG(breed, opts = {}) {
         <path d="M88 181 v 3.4 M92 181 v 3.8 M96 181 v 3.4 M104 181 v 3.4 M108 181 v 3.8 M112 181 v 3.4"
           stroke="${darken(base, 0.26)}" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>
 
-        ${fluffy ? `<path d="M68 150 l -7 2 l 5 5 l -6 4 M132 150 l 7 2 l -5 5 l 6 4" stroke="${lighten(base, 0.16)}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.5"/>` : ''}
+        ${fluffy ? `<path d="M67 146 q -5 5 -3 11 q 3 -3 5 -8 M133 146 q 5 5 3 11 q -3 -3 -5 -8" stroke="${lighten(base, 0.2)}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity="0.42"/>` : ''}
         ${scruffTufts}
         ${dirtSpots}
 
@@ -476,7 +469,7 @@ export function petSVG(breed, opts = {}) {
           ${fluffy ? `<path d="M62 82 l -8 3 l 6 4 l -6 4 M138 82 l 8 3 l -6 4 l 6 4" stroke="${lighten(base, 0.22)}" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.5"/>` : ''}
 
           <!-- muzzle -->
-          <ellipse cx="100" cy="95" rx="${face === 'monkey' ? 24 : 22}" ry="15" fill="url(#${SID}muzzle)"/>
+          <ellipse cx="100" cy="95" rx="${face === 'monkey' ? 24 : ({ broad: 23, long: 20, short: 21, flat: 19 }[build.muzzle] || 22)}" ry="${face === 'monkey' ? 15 : ({ broad: 15, long: 17, short: 13, flat: 12 }[build.muzzle] || 15)}" fill="url(#${SID}muzzle)"/>
           <ellipse cx="86" cy="95" rx="11" ry="8" fill="${lighten(belly, 0.24)}" opacity="0.8"/>
           <ellipse cx="114" cy="95" rx="11" ry="8" fill="${lighten(belly, 0.24)}" opacity="0.8"/>
           <!-- nose -->
@@ -531,7 +524,7 @@ export function petHeadSVG(breed, opts = {}) {
   const fluffy = build.tail === 'fluff' || build.ear === 'floppy' || build.ear === 'tufted' || face === 'cat';
   const acc = opts.accessory || null;
 
-  return `<svg viewBox="44 16 112 112" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  return `<svg viewBox="36 12 128 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
       ${radGrad(`${SID}head`, [[0, lighten(base, 0.34)], [0.5, base], [1, darken(base, 0.2)]], { cx: 0.34, cy: 0.26, r: 0.86 })}
       ${radGrad(`${SID}earFill`, [[0, lighten(coat.ear || base, 0.22)], [0.6, coat.ear || base], [1, darken(coat.ear || base, 0.24)]], { cx: 0.38, cy: 0.24, r: 0.85 })}
@@ -549,7 +542,7 @@ export function petHeadSVG(breed, opts = {}) {
         <ellipse cx="100" cy="112" rx="34" ry="14" fill="${dark}" opacity="0.12"/>
       </g>
       ${fluffy ? `<path d="M62 82 l -8 3 l 6 4 l -6 4 M138 82 l 8 3 l -6 4 l 6 4" stroke="${lighten(base, 0.22)}" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.5"/>` : ''}
-      <ellipse cx="100" cy="95" rx="${face === 'monkey' ? 24 : 22}" ry="15" fill="url(#${SID}muzzle)"/>
+      <ellipse cx="100" cy="95" rx="${face === 'monkey' ? 24 : ({ broad: 23, long: 20, short: 21, flat: 19 }[build.muzzle] || 22)}" ry="${face === 'monkey' ? 15 : ({ broad: 15, long: 17, short: 13, flat: 12 }[build.muzzle] || 15)}" fill="url(#${SID}muzzle)"/>
       <ellipse cx="86" cy="95" rx="11" ry="8" fill="${lighten(belly, 0.24)}" opacity="0.8"/>
       <ellipse cx="114" cy="95" rx="11" ry="8" fill="${lighten(belly, 0.24)}" opacity="0.8"/>
       <path d="M100 86 Q106 86.5 106 90 Q105 94 100 95 Q95 94 94 90 Q94 86.5 100 86 Z" fill="${nose}" stroke="${darken(nose, 0.24)}" stroke-width="0.9"/>
