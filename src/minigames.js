@@ -57,6 +57,7 @@ export function mountFetch(wrap, opts = {}) {
   makeCanvasAccessible(canvas, 'Fetch game. Drag back from the ball and release to throw it. With a keyboard, move the aim point with the arrow keys and press Space or Enter to throw.');
   wrap.appendChild(canvas);
   let { ctx, w, h } = fitCanvas(canvas, wrap, 0.82);
+  const sprite = loadPetSprite(opts.petArt);
 
   const state = {
     ball: { x: w * 0.5, y: h * 0.46, vx: 0, vy: 0, r: 11, flying: false },
@@ -364,8 +365,12 @@ export function mountFetch(wrap, opts = {}) {
       ctx.restore();
     }
     // pet
-    drawPet(ctx, state.dog.x, state.dog.y, Math.max(38, w * 0.11),
-      (state.phase === 'chase' || state.phase === 'return') ? 'run' : 'ready', state.t);
+    const petSize = Math.max(46, w * 0.135);
+    const petMode = (state.phase === 'chase' || state.phase === 'return') ? 'run' : 'ready';
+    const petFacing = (state.phase === 'chase' || state.phase === 'return') ? (state.ball.x < state.dog.x ? -1 : 1) : 1;
+    if (!drawPetSprite(ctx, sprite, state.dog.x, state.dog.y, petSize, petFacing, state.t, petMode)) {
+      drawPet(ctx, state.dog.x, state.dog.y, Math.max(38, w * 0.11), petMode, state.t);
+    }
     // ball
     const b = state.ball;
     ellipse(ctx, b.x, b.y + 3, b.r * 0.95, b.r * 0.32, 'rgba(80,60,40,0.16)');
@@ -423,6 +428,31 @@ export function mountFetch(wrap, opts = {}) {
 
 /* a small drawn pet for canvas games — a rounded little animal silhouette
    built from the breed's coat, matching the SVG art's feel */
+function loadPetSprite(svg) {
+  if (!svg || typeof Image === 'undefined') return null;
+  try {
+    const sprite = { img: new Image(), ready: false };
+    sprite.img.onload = () => { sprite.ready = true; };
+    sprite.img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return sprite;
+  } catch (e) { return null; }
+}
+
+/* the real pet SVG, drawn onto the canvas when it has loaded; falls back to
+   the hand-drawn silhouette if anything is unavailable */
+function drawPetSprite(ctx, sprite, x, y, size, facing, t, mode) {
+  if (!sprite || !sprite.ready) return false;
+  const bounce = mode === 'run' ? Math.abs(Math.sin(t * 0.24)) * size * 0.13 : Math.sin(t * 0.06) * size * 0.025;
+  ctx.save();
+  ellipse(ctx, x, y + size * 0.05, size * 0.42, size * 0.1, 'rgba(60,45,30,0.2)');
+  ctx.translate(x, y - bounce);
+  if (facing < 0) ctx.scale(-1, 1);
+  const dim = size * 1.3;
+  ctx.drawImage(sprite.img, -dim / 2, -dim * 0.94, dim, dim);
+  ctx.restore();
+  return true;
+}
+
 function drawPet(ctx, x, y, size, mode, t) {
   const bounce = mode === 'run' ? Math.abs(Math.sin(t * 0.22)) * size * 0.16 : Math.sin(t * 0.05) * size * 0.03;
   const by = y - bounce;
@@ -733,6 +763,7 @@ export function mountWeave(wrap, opts = {}) {
   makeCanvasAccessible(canvas, 'Weave game. Steer between the slalom poles and through the gaps in the hurdles. With a keyboard, use the left and right arrow keys to change lane.');
   wrap.appendChild(canvas);
   let { ctx, w, h } = fitCanvas(canvas, wrap, 1.5);
+  const sprite = loadPetSprite(opts.petArt);
 
   const state = {
     lane: 0.5,
@@ -918,7 +949,10 @@ export function mountWeave(wrap, opts = {}) {
     }
     // pet
     const px = w * state.lane;
-    drawPet(ctx, px, h * 0.84, Math.max(34, w * 0.1), 'run', state.t);
+    const petSize = Math.max(40, w * 0.12);
+    if (!drawPetSprite(ctx, sprite, px, h * 0.84, petSize, 1, state.t, 'run')) {
+      drawPet(ctx, px, h * 0.84, Math.max(34, w * 0.1), 'run', state.t);
+    }
     // HUD
     ctx.fillStyle = 'rgba(58,50,40,0.72)';
     ctx.font = `650 ${Math.round(w * 0.042)}px ui-rounded, system-ui, sans-serif`;

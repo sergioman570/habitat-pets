@@ -12,7 +12,7 @@ import * as E from './engine.js';
 import * as S from './store.js';
 import { MINIGAME_MOUNTERS } from './minigames.js';
 import {
-  KINDS, breedsOf, breedById, GAMES, TOYS, SPEECH, pick, NEED_META, NEED_KEYS,
+  KINDS, breedsOf, breedById, GAMES, TOYS, SPEECH, ACCESSORIES, pick, NEED_META, NEED_KEYS,
 } from './roster.js';
 import {
   homeScreen, storeScreen, contestsScreen, adventuresScreen, bookScreen,
@@ -544,7 +544,18 @@ function startGame(gameId, toyId) {
   const wrap = host.querySelector('#game-wrap');
   let printed = false;
   const mount = MINIGAME_MOUNTERS[gameId];
+  let petArt = '';
+  try {
+    const breed = breedById(pet.breed);
+    petArt = petSVG(breed, {
+      stageId: pet.stage,
+      mood: 'happy',
+      accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null,
+      label: pet.name,
+    });
+  } catch (e) {}
   const controller = mount(wrap, {
+    petArt,
     onEnd: (result) => {
       if (printed) return;
       printed = true;

@@ -2378,3 +2378,83 @@ body {
   filter: drop-shadow(0 1px 1px rgba(255, 250, 241, 0.9));
 }
 .decor-spot__heart svg { width: 14px; height: 14px; }
+
+/* ---------- art pass: title, profile, herbarium and surface polish ---------- */
+
+.signin-hero { text-align: center; padding: 8px 0 16px; }
+.signin-hero__title {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin-bottom: 12px;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 20px rgba(58, 40, 24, 0.12);
+}
+.signin-stage { margin-bottom: 12px; }
+.signin-pet {
+  position: absolute;
+  left: 50%;
+  bottom: 2%;
+  width: 46%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 14px rgba(38, 26, 14, 0.28));
+}
+.signin-pet svg { width: 100%; height: auto; display: block; }
+.signin-hero__line { max-width: 330px; margin: 0 auto; line-height: 1.6; }
+
+.prof-pet {
+  position: absolute;
+  left: 50%;
+  bottom: 3%;
+  width: 54%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 14px rgba(38, 26, 14, 0.26));
+}
+.prof-pet svg { width: 100%; height: auto; display: block; }
+
+.herbarium-specimen__art {
+  background-image:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0) 58%),
+    radial-gradient(100% 80% at 50% 112%, rgba(90, 66, 36, 0.18), rgba(90, 66, 36, 0) 62%);
+}
+.herbarium-specimen__art svg { width: 84%; filter: drop-shadow(0 8px 12px rgba(60, 45, 26, 0.22)); }
+
+/* paper and surfaces get one more layer of depth */
+.card { border-radius: 20px; }
+.section-title { letter-spacing: -0.015em; }
+.section-title small { letter-spacing: 0.01em; }
+
+.btn { letter-spacing: 0.005em; }
+.btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 2px 2px 52% 2px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.btn { position: relative; overflow: hidden; }
+
+.chip { border-width: 1px; }
+.listrow:active, .petcard:active, .classcard:active { transform: scale(0.99); }
+
+.empty__ic svg { filter: drop-shadow(0 4px 8px rgba(58, 40, 24, 0.16)); }
+
+/* the meter fills feel glassy rather than flat */
+.meter__fill { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset; }
+
+/* richer page background: warm paper with faint woven texture */
+body {
+  background-image:
+    radial-gradient(ellipse at 12% -8%, rgba(232, 176, 75, 0.2), transparent 46%),
+    radial-gradient(ellipse at 94% 2%, rgba(127, 169, 196, 0.17), transparent 42%),
+    radial-gradient(ellipse at 50% 110%, rgba(201, 107, 74, 0.12), transparent 62%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 2px, rgba(255, 255, 255, 0) 2px 7px),
+    linear-gradient(180deg, #fdf8ef 0%, #f7efe0 52%, #efe3d0 100%);
+}
+

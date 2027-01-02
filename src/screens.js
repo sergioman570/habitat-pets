@@ -3586,9 +3586,10 @@ export function petProfileScreen(ctx) {
     title: pet.name,
     sub: `${KINDS[pet.kind].label} \u00b7 ${breed.name} \u00b7 ${STAGES[pet.stage].label}`,
     html: `
-      <div class="stage" style="aspect-ratio:1/1;background:${mix(breed.coat.base, '#f7ecd8', 0.86)};margin-bottom:14px">
-        <div style="position:absolute;inset:0;display:grid;place-items:center"><div style="width:86%">${petSVG(breed, { stageId: pet.stage, mood: 'happy', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null })}</div></div>
-        ${labels && pet.flags?.seeded ? `<div style="position:absolute;top:12px;right:12px">${chip('Seed pet', 'sun')}</div>` : ''}
+      <div class="stage" style="aspect-ratio:400/260;margin-bottom:14px">
+        ${sceneSVG(pet.home?.scene || 'home', phaseFor(pet), E.seasonState(pet).id, E.decorList(pet))}
+        <div class="prof-pet">${petSVG(breed, { stageId: pet.stage, mood: 'happy', accessory: pet.accessory ? ACCESSORIES[pet.accessory]?.style : null, scruffy: E.scruffiness(pet), dirt: E.dirtyLevel(pet), label: pet.name })}</div>
+        ${labels && pet.flags?.seeded ? `<div style="position:absolute;top:12px;right:12px;z-index:3">${chip('Seed pet', 'sun')}</div>` : ''}
       </div>
 
       <div class="card pad">
@@ -3740,12 +3741,13 @@ export function signInScreen(ctx) {
     title: 'Habitat Pets',
     sub: 'A cosy pet to raise',
     html: `
-      <div class="center" style="padding:22px 0 14px">
-        <div style="font-family:var(--font-display);font-size:30px;letter-spacing:-0.02em">Habitat Pets</div>
-        <div style="width:110px;height:110px;margin:12px auto 8px;border-radius:50%;overflow:hidden;background:var(--cream-deep)">
-          ${petHeadSVG(breedById('labrador'), { mood: 'happy' })}
+      <div class="signin-hero">
+        <div class="signin-hero__title">Habitat Pets</div>
+        <div class="stage signin-stage" style="aspect-ratio:400/260">
+          ${sceneSVG('home', clockPhase(new Date()))}
+          <div class="signin-pet">${petSVG(breedById('labrador'), { stageId: 'adult', mood: 'happy', label: 'Labrador' })}</div>
         </div>
-        <div class="tiny faint" style="margin-top:6px;max-width:300px;margin-left:auto;margin-right:auto;line-height:1.55">Hi! I'm a Labrador. See how my tail wags when I'm excited? My needs drift with the real clock — if you step away I'll get hungry and a little scruffy, but I'll never be lost. A meal or a brush and I'm right as rain.</div>
+        <div class="tiny faint signin-hero__line">Hi! I'm a Labrador. See how my tail wags when I'm excited? My needs drift with the real clock — if you step away I'll get hungry and a little scruffy, but I'll never be lost. A meal or a brush and I'm right as rain.</div>
       </div>
 
       <div class="card pad">
